@@ -1,16 +1,47 @@
-/* The Ai Accounting — landing page interactions */
+/* The Ai Accounting — course landing page */
 (() => {
   const root = document.documentElement;
   root.classList.add('js');
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const DICT = window.I18N || { ml: {}, en: {} };
+  const Store = window.Store;
+  let settings = { ...((window.APP_CONFIG || {}).defaults || {}) };
+
+  /* ---------- Site settings (phone, email, Instagram…) from admin ---------- */
+  const digits = (v) => String(v || '').replace(/[^\d]/g, '');
+  const safeUrl = (v) => (/^https?:\/\//i.test(v || '') ? v : '');
+  const linkFor = (type, value) => {
+    if (!value) return '';
+    if (type === 'tel') return 'tel:' + String(value).replace(/[^\d+]/g, '');
+    if (type === 'mail') return 'mailto:' + value;
+    if (type === 'wa') return 'https://wa.me/' + digits(value);
+    if (type === 'url') return safeUrl(value);
+    return '';
+  };
+  const applySettings = () => {
+    document.querySelectorAll('[data-set]').forEach((el) => {
+      const v = settings[el.dataset.set];
+      if (v) el.textContent = v;
+    });
+    document.querySelectorAll('[data-link]').forEach((el) => {
+      const [type, key] = el.dataset.link.split(':');
+      const href = linkFor(type, settings[key]);
+      const item = el.closest('li') && el.closest('.contact-list, .footer__contact') ? el.closest('li') : el;
+      item.hidden = !href;
+      if (href) el.href = href;
+    });
+  };
+  applySettings();
+  if (Store) Store.getSettings().then((s) => { settings = s; applySettings(); }).catch(() => { /* keep defaults */ });
 
   /* ---------- Language: English / Malayalam ---------- */
-  // English copy is the HTML itself; remember it so we can switch back.
   const i18nEls = [...document.querySelectorAll('[data-i18n]')];
   const english = new Map(i18nEls.map((el) => [el, el.innerHTML]));
   let lang = root.lang === 'ml' ? 'ml' : 'en';
   const t = (key) => (DICT[lang] && DICT[lang][key]) || (DICT.en && DICT.en[key]) || '';
+
+  const burger = document.querySelector('[data-burger]');
+  const nav = document.getElementById('site-nav');
 
   const applyLang = (next, save) => {
     lang = next;
@@ -19,9 +50,10 @@
       const ml = DICT.ml[el.dataset.i18n];
       el.innerHTML = next === 'ml' && ml ? ml : english.get(el);
     });
+    applySettings(); // translated text may contain settings placeholders (batch date)
     document.title = t('meta.title');
     document.querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === next)));
-    burger && burger.setAttribute('aria-label', t(nav.classList.contains('is-open') ? 'aria.close' : 'aria.open'));
+    burger.setAttribute('aria-label', t(nav.classList.contains('is-open') ? 'aria.close' : 'aria.open'));
     if (save) {
       try { localStorage.setItem('lang', next); } catch (e) { /* private mode */ }
       const url = new URL(location.href);
@@ -34,17 +66,18 @@
   /* ---------- Header shadow + sticky mobile CTA ---------- */
   const header = document.querySelector('[data-header]');
   const stickyCta = document.querySelector('.sticky-cta');
+  const enrollSection = document.getElementById('enroll');
   const onScroll = () => {
     const y = window.scrollY;
     header.classList.toggle('is-scrolled', y > 10);
-    stickyCta.classList.toggle('is-visible', y > 700);
+    const r = enrollSection.getBoundingClientRect();
+    const formInView = r.top < window.innerHeight && r.bottom > 0;
+    stickyCta.classList.toggle('is-visible', y > 700 && !formInView);
   };
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
 
   /* ---------- Mobile nav ---------- */
-  const burger = document.querySelector('[data-burger]');
-  const nav = document.getElementById('site-nav');
   const setNav = (open) => {
     burger.setAttribute('aria-expanded', String(open));
     burger.setAttribute('aria-label', t(open ? 'aria.close' : 'aria.open'));
@@ -57,39 +90,80 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && nav.classList.contains('is-open')) { setNav(false); burger.focus(); } });
   window.matchMedia('(min-width: 901px)').addEventListener('change', (e) => { if (e.matches) setNav(false); });
 
-  // Apply saved/URL language now that nav refs exist
   applyLang(lang, false);
 
-  /* ---------- Feed filters ---------- */
-  const tabs = document.querySelectorAll('[data-filter]');
-  const cards = document.querySelectorAll('.feed .card');
-  const countEl = document.querySelector('[data-feed-count]');
-  tabs.forEach((tab) => tab.addEventListener('click', () => {
-    const f = tab.dataset.filter;
-    tabs.forEach((x) => x.setAttribute('aria-selected', String(x === tab)));
-    let shown = 0;
-    cards.forEach((card) => {
-      const match = f === 'all' || card.dataset.type === f;
-      card.classList.toggle('is-hidden', !match);
-      card.classList.remove('is-entering');
-      if (match) { shown++; void card.offsetWidth; card.classList.add('is-entering'); }
-      if (card.classList.contains('card--lead')) {
-        card.style.gridColumn = f === 'all' ? '' : 'auto';
-        card.style.gridRow = f === 'all' ? '' : 'auto';
-      }
-    });
-    countEl.textContent = shown;
+  /* ---------- Enquiry form ---------- */
+  const form = document.querySelector('[data-enroll]');
+  const msg = document.querySelector('[data-form-msg]');
+  const submitBtn = form.querySelector('[type="submit"]');
+
+  // Pricing / hero buttons pre-select the plan
+  document.querySelectorAll('[data-plan]').forEach((a) => a.addEventListener('click', () => {
+    form.elements.plan.value = a.dataset.plan;
   }));
+
+  const showMsg = (key, ok) => {
+    msg.textContent = t(key);
+    msg.classList.toggle('is-error', !ok);
+    msg.classList.toggle('is-ok', ok);
+  };
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const el = form.elements;
+    // Spam trap: bots fill hidden fields. Pretend success, store nothing.
+    if (el.company.value) { form.reset(); showMsg('form.ok', true); return; }
+
+    form.querySelectorAll('[aria-invalid]').forEach((x) => x.removeAttribute('aria-invalid'));
+    const bad = [];
+    if (!el.name.value.trim()) bad.push(el.name);
+    if (digits(el.phone.value).length < 8) bad.push(el.phone);
+    if (el.email.value && !el.email.checkValidity()) bad.push(el.email);
+    if (!el.consent.checked) bad.push(el.consent);
+    if (bad.length) {
+      bad.forEach((x) => x.setAttribute('aria-invalid', 'true'));
+      bad[0].focus();
+      showMsg(bad[0] === el.consent ? 'form.consent' : 'form.invalid', false);
+      return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.classList.add('is-loading');
+    showMsg('form.sending', true);
+    try {
+      const params = new URLSearchParams(location.search);
+      await Store.addLead({
+        name: el.name.value,
+        phone: el.phone.value,
+        email: el.email.value,
+        city: el.city.value,
+        profile: el.profile.value,
+        plan: el.plan.value,
+        language: el.language.value,
+        message: el.message.value,
+        consent: el.consent.checked,
+        source: params.get('utm_source') || document.referrer.replace(/^https?:\/\//, '').split('/')[0] || 'website'
+      });
+      form.reset();
+      showMsg('form.ok', true);
+    } catch (err) {
+      console.error(err);
+      showMsg('form.error', false);
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.classList.remove('is-loading');
+    }
+  });
 
   /* ---------- Animated counters ---------- */
   const animateCount = (el) => {
     const target = Number(el.dataset.count);
     const suffix = el.dataset.suffix || '';
-    if (reduceMotion) { el.textContent = target.toLocaleString('en-IN') + suffix; return; }
-    const dur = 1400; const t0 = performance.now();
+    if (reduceMotion) { el.textContent = target + suffix; return; }
+    const dur = 1200; const t0 = performance.now();
     const tick = (now) => {
       const p = Math.min((now - t0) / dur, 1);
-      el.textContent = Math.round(target * (1 - Math.pow(1 - p, 3))).toLocaleString('en-IN') + suffix;
+      el.textContent = Math.round(target * (1 - Math.pow(1 - p, 3))) + suffix;
       if (p < 1) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -110,16 +184,6 @@
     document.querySelectorAll('[data-reveal]').forEach((el) => el.classList.add('is-in'));
     document.querySelectorAll('[data-count]').forEach(animateCount);
   }
-
-  /* ---------- Newsletter (front-end only — connect your email provider) ---------- */
-  const form = document.querySelector('[data-news]');
-  const msg = document.querySelector('[data-news-msg]');
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    if (!form.checkValidity()) { msg.textContent = t('news.invalid'); return; }
-    msg.textContent = t('news.ok');
-    form.reset();
-  });
 
   /* ---------- Footer year ---------- */
   const yearEl = document.querySelector('[data-year]');

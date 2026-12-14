@@ -1,0 +1,17 @@
+{
+  "name": "ai-accounting-landing",
+  "private": true,
+  "version": "1.0.0",
+  "description": "AI for Accountants course page + admin panel. Static site with Vercel functions and MongoDB.",
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env.local scripts/dev-server.mjs",
+    "test:api": "node --env-file-if-exists=.env.local scripts/api-test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "mongodb": "^6.12.0"
+  }
+}

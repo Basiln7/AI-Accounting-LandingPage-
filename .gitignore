@@ -1,3 +1,12 @@
+# Dependencies / build
+node_modules/
+.vercel/
+
+# Secrets (keep .env.example)
+.env
+.env.*
+!.env.example
+
 # Local editor / tool settings
 .claude/
 .vscode/

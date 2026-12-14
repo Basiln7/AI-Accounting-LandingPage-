@@ -606,3 +606,264 @@ html[lang="ml"] :is(.hero__title, .h2, h3) { overflow-wrap: break-word; }
   html[lang="ml"] .filters { flex-wrap: wrap; justify-content: flex-start; border-radius: 22px; overflow: visible; }
   html[lang="ml"] .filters button { padding: 7px 11px; font-size: 14px; }
 }
+
+/* =========================================================
+   Course sales page sections
+   ========================================================= */
+
+/* Hero course card */
+.course-card {
+  width: 100%; background: var(--white); color: var(--ink);
+  border: 4px solid var(--ink); border-radius: 22px; overflow: hidden;
+  box-shadow: 12px 12px 0 var(--ink); transform: rotate(1.5deg);
+  transition: transform .35s var(--ease);
+}
+.course-card:hover { transform: rotate(0) translateY(-4px); }
+.course-card__img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-bottom: var(--border); }
+.course-card__body { padding: 20px 22px 22px; display: grid; gap: 12px; }
+.course-card__label { font-family: var(--font-display); font-size: 22px; text-transform: uppercase; line-height: 1.1; }
+.course-card__list { display: grid; gap: 6px; font-weight: 600; font-size: 15px; }
+.course-card__list li::before, .plan__list li::before { content: "✓"; display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 8px; background: var(--yellow); border: 2px solid var(--ink); border-radius: 5px; font-size: 12px; font-weight: 900; vertical-align: 1px; }
+.course-card__price { display: flex; align-items: baseline; gap: 10px; }
+.course-card__price .price { font-family: var(--font-display); font-size: 34px; color: var(--blue); }
+.course-card__price s, .plan__price s { color: #8a8a96; font-weight: 700; font-size: 17px; }
+.course-card__btn { justify-content: center; }
+
+/* Audience */
+.aud { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+.aud__card {
+  background: var(--white); border: var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
+  padding: 24px; display: grid; gap: 12px; align-content: start;
+  transition: transform .25s var(--ease), box-shadow .25s;
+}
+.aud__card:hover { transform: translate(-3px, -3px) rotate(-.6deg); box-shadow: 9px 9px 0 var(--ink); }
+.aud__card h3 { font-family: var(--font-display); font-weight: 400; font-size: 19px; text-transform: uppercase; line-height: 1.15; }
+.aud__card p { color: var(--muted); font-size: 15px; }
+.aud__card--yellow { background: var(--yellow); }
+.aud__card--yellow p { color: #3b3410; }
+.aud__card--blue { background: var(--blue); color: var(--white); }
+.aud__card--blue p { color: rgba(255,255,255,.85); }
+.aud__card--blue .tile__icon { background: var(--yellow); }
+.aud__card--blue .tile__icon svg { stroke: var(--ink); }
+
+/* Outcomes */
+.outcomes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; padding: 0; list-style: none; }
+.outcomes li {
+  display: flex; gap: 16px; align-items: center; padding: 20px 22px;
+  background: var(--white); border: var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm);
+}
+.outcomes .offer__num { font-size: 38px; flex-shrink: 0; }
+.outcomes p { font-weight: 700; font-size: 17px; line-height: 1.35; }
+
+/* Curriculum */
+.curriculum__grid { display: grid; grid-template-columns: .85fr 1.15fr; gap: clamp(36px, 5vw, 72px); align-items: start; }
+.curriculum__grid > div:first-child { position: sticky; top: 110px; }
+.curriculum__cta { margin-top: 28px; }
+.modules { display: grid; gap: 12px; }
+.modules details { background: var(--white); color: var(--ink); border: var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+.modules details[open] { box-shadow: 6px 6px 0 var(--yellow), 6px 6px 0 3px var(--ink); }
+.modules summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 14px; padding: 16px 54px 16px 16px; font-weight: 800; font-size: 17px; position: relative; }
+.modules summary::-webkit-details-marker { display: none; }
+.modules summary::after {
+  content: "+"; position: absolute; right: 14px; top: 50%; translate: 0 -50%; width: 28px; height: 28px; display: grid; place-items: center;
+  background: var(--yellow); border: 2px solid var(--ink); border-radius: 8px; font-weight: 900; transition: transform .25s var(--ease);
+}
+.modules details[open] summary::after { transform: rotate(45deg); }
+.mod__wk { flex-shrink: 0; background: var(--blue); color: var(--white); font-size: 12px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; padding: 4px 9px; border-radius: 6px; }
+.modules details p { padding: 0 18px 18px; color: var(--muted); }
+
+/* Mentor checks on yellow */
+.checks--dark li::before { background: var(--ink); color: var(--yellow); }
+.checks--dark { margin-top: 22px; }
+
+/* Pricing */
+.plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; align-items: stretch; }
+.plan {
+  position: relative; display: flex; flex-direction: column; gap: 16px; padding: 30px 26px 26px;
+  background: var(--white); border: var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.plan--featured { background: var(--blue); color: var(--white); transform: translateY(-10px); box-shadow: 10px 10px 0 var(--ink); }
+.plan__badge {
+  position: absolute; top: -16px; left: 50%; translate: -50% 0; white-space: nowrap;
+  background: var(--yellow); color: var(--ink); border: var(--border); border-radius: 999px; padding: 4px 14px;
+  font-weight: 800; font-size: 13px; text-transform: uppercase; letter-spacing: .05em;
+}
+.plan__name { font-family: var(--font-display); font-weight: 400; font-size: 22px; text-transform: uppercase; }
+.plan__price { font-family: var(--font-display); font-size: 42px; line-height: 1; display: flex; align-items: baseline; gap: 10px; }
+.plan--featured .plan__price s { color: rgba(255,255,255,.6); }
+.plan__list { display: grid; gap: 10px; font-weight: 600; margin-bottom: 8px; }
+.plan__btn { margin-top: auto; justify-content: center; }
+.plans__note { text-align: center; margin-top: 30px; color: var(--muted); font-weight: 600; }
+
+/* Enroll */
+.enroll__grid { display: grid; grid-template-columns: .9fr 1.1fr; gap: clamp(36px, 5vw, 72px); align-items: start; }
+.contact-list { display: grid; gap: 12px; margin-top: 30px; }
+.contact-list li { display: flex; align-items: center; gap: 12px; font-weight: 700; }
+.contact-list a { color: var(--white); text-decoration: none; border-bottom: 2px solid transparent; transition: border-color .2s, color .2s; overflow-wrap: anywhere; }
+.contact-list a:hover { color: var(--yellow); border-color: var(--yellow); }
+.contact-list__icon { width: 40px; height: 40px; flex-shrink: 0; display: grid; place-items: center; background: var(--yellow); border: 2px solid var(--ink); border-radius: 10px; box-shadow: 3px 3px 0 var(--ink); }
+.contact-list__icon svg { width: 20px; fill: var(--ink); }
+
+.form {
+  background: var(--white); color: var(--ink); border: 4px solid var(--ink); border-radius: 22px;
+  box-shadow: 12px 12px 0 var(--ink); padding: clamp(20px, 3vw, 32px); display: grid; gap: 16px;
+}
+.form__row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.field { display: grid; gap: 6px; font-weight: 700; font-size: 14px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.field input, .field select, .field textarea {
+  width: 100%; font: inherit; font-weight: 500; font-size: 16px; color: var(--ink);
+  background: var(--paper); border: 3px solid var(--ink); border-radius: 12px; padding: 11px 14px;
+  transition: box-shadow .2s, background .2s;
+}
+.field textarea { resize: vertical; min-height: 90px; }
+.field input:focus, .field select:focus, .field textarea:focus { outline: none; background: var(--white); box-shadow: 4px 4px 0 var(--blue); }
+.field [aria-invalid="true"] { border-color: #d92b2b; background: #fff1f1; }
+.field--radios { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.field--radios legend { width: 100%; margin-bottom: 6px; }
+.field--radios label {
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 700;
+  padding: 8px 14px; border: 2px solid var(--ink); border-radius: 999px; background: var(--paper);
+}
+.field--radios label:has(input:checked) { background: var(--yellow); box-shadow: 3px 3px 0 var(--ink); }
+.field--radios input { accent-color: var(--blue); }
+.consent { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--muted); }
+.consent input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--blue); flex-shrink: 0; }
+.consent input[aria-invalid="true"] { outline: 3px solid #d92b2b; outline-offset: 2px; }
+.form__submit { justify-content: center; width: 100%; }
+.form__submit:disabled { opacity: .7; cursor: progress; transform: none; }
+.form__msg { min-height: 1.5em; font-weight: 700; }
+.form__msg.is-ok { color: #0d7a3a; }
+.form__msg.is-error { color: #c01f1f; }
+.hp { position: absolute !important; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+.footer__contact { display: grid; gap: 8px; }
+
+@media (max-width: 1080px) {
+  .aud { grid-template-columns: repeat(2, 1fr); }
+  .outcomes { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 900px) {
+  .curriculum__grid, .enroll__grid { grid-template-columns: 1fr; }
+  .curriculum__grid > div:first-child { position: static; }
+  .plans { grid-template-columns: 1fr; max-width: 480px; margin-inline: auto; gap: 30px; }
+  .plan--featured { transform: none; }
+}
+@media (max-width: 600px) {
+  .aud, .outcomes, .form__row { grid-template-columns: 1fr; }
+  .plan__price { font-size: 36px; }
+  .course-card__price .price { font-size: 30px; }
+}
+
+/* Malayalam display font for new headings */
+html[lang="ml"] :is(.aud__card h3, .plan__name, .course-card__label) { font-family: var(--font-ml); font-weight: 800; }
+html[lang="ml"] .outcomes p { line-height: 1.5; }
+
+/* =========================================================
+   Responsive hardening (phones 320px → large desktops)
+   ========================================================= */
+
+/* 1. Grid/flex children may shrink below their content width, so one long
+      word (common in Malayalam) can never push a section past the screen. */
+.hero__grid > *, .curriculum__grid > *, .enroll__grid > *, .section__head > *,
+.plans > *, .aud > *, .outcomes > *, .modules > *, .form__row > *, .footer__grid > * { min-width: 0; }
+.plans { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.aud { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.outcomes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+h1, h2, h3, summary, .lead, .plan__list li, .outcomes p { overflow-wrap: break-word; }
+html[lang="en"] :is(h1, h2) { hyphens: manual; }
+
+/* 2. Buttons wrap instead of overflowing on narrow cards */
+.btn { white-space: normal; text-align: center; line-height: 1.25; }
+.nav__cta .btn, .lang button { white-space: nowrap; }
+
+/* 3. Notch / home-indicator safe areas (iPhone) */
+.sticky-cta { bottom: calc(16px + env(safe-area-inset-bottom)); }
+.whatsapp { bottom: calc(16px + env(safe-area-inset-bottom)); right: calc(14px + env(safe-area-inset-right)); }
+.footer { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+
+/* Touch devices: no hover "lift" that sticks after a tap */
+@media (hover: none) {
+  .btn:hover, .tile:hover, .card:hover, .offer:hover, .aud__card:hover, .course-card:hover, .player:hover, .polaroid:hover { transform: none; }
+  .course-card { transform: rotate(1.5deg); }
+}
+
+@media (max-width: 1080px) {
+  .aud { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .outcomes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Tablets */
+@media (max-width: 900px) {
+  .nav { overflow-y: auto; overscroll-behavior: contain; }
+  .hero__media { max-width: 440px; }
+  .course-card__img { aspect-ratio: 2 / 1; }
+  /* Pricing: 2 columns, "Most popular" first and full width */
+  .plans { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: none; gap: 30px 22px; }
+  .plan--featured { grid-column: 1 / -1; order: -1; }
+  .plan--featured .plan__list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; }
+  .lang button { min-height: 40px; }
+  .footer__grid { gap: 32px; }
+}
+
+/* Phones */
+@media (max-width: 600px) {
+  .section { padding: 56px 0; }
+  .plans, .aud, .outcomes, .form__row { grid-template-columns: minmax(0, 1fr); }
+  .plans { gap: 34px; }
+  .outcomes p { min-width: 0; }
+  .plan--featured .plan__list { grid-template-columns: minmax(0, 1fr); }
+  .stats { gap: 10px; }
+  .stats li { padding: 10px 14px; }
+  .course-card { box-shadow: 8px 8px 0 var(--ink); }
+  .form { box-shadow: 8px 8px 0 var(--ink); }
+  .sticker { width: 96px; height: 96px; font-size: 12px; }
+  html[lang="ml"] .sticker { font-size: 13px; }
+  .sticker--hero { right: -4px; top: -26px; }
+  .sticker--meet { width: 100px; height: 100px; }
+  /* Comfortable tap targets (≥ 40px) */
+  .footer a, .contact-list a, .footer__contact a { display: inline-block; padding: 9px 0; }
+  .footer ul { gap: 0; }
+  .contact-list { gap: 6px; }
+  .modules summary, .faq summary { min-height: 56px; }
+  .promo a { display: inline-block; padding: 4px 0; }
+  .lang { padding: 2px; }
+}
+
+/* Small phones (320–400px) */
+@media (max-width: 400px) {
+  .container { width: calc(100% - 28px); }
+  .hero__title { font-size: 31px; text-shadow: 3px 3px 0 var(--ink); }
+  html[lang="ml"] .hero__title { font-size: 23px; }
+  .h2 { font-size: 27px; }
+  html[lang="ml"] .h2 { font-size: 22px; }
+  .eyebrow { font-size: 11.5px; }
+  .header__logo img { height: 44px; }
+  .lang button { padding: 6px 8px; }
+  .burger { width: 44px; }
+  .stats li { flex: 1 1 100%; display: flex; align-items: baseline; gap: 10px; }
+  .stats strong { font-size: 24px; }
+  .plan { padding: 28px 20px 22px; }
+  .plan__price { font-size: 32px; }
+  .form { padding: 18px; }
+  .field--radios label { padding: 8px 12px; }
+  .marquee span, .marquee .ml-font { font-size: 17px; }
+}
+
+/* Short landscape phones: keep the sticky header from eating the screen */
+@media (max-height: 480px) and (orientation: landscape) {
+  .header { position: relative; }
+  .hero { padding: 40px 0 56px; }
+}
+
+/* Large desktops */
+@media (min-width: 1600px) {
+  :root { --container: 1320px; }
+  body { font-size: 18px; }
+}
+.modules summary > span:last-child { min-width: 0; overflow-wrap: break-word; }
+/* Touch-sized links on tablets as well as phones */
+@media (max-width: 900px), (pointer: coarse) {
+  .footer a, .contact-list a, .footer__contact a { display: inline-block; padding: 9px 0; }
+  .footer ul { gap: 0; }
+  .contact-list { gap: 6px; }
+}

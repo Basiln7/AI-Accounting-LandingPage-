@@ -1,16 +1,82 @@
 # AI-Accounting-LandingPage-
 
-Landing page for **The Ai Accounting**: the podcast, community and playbooks for accountants putting AI to work. The page is in English and Malayalam (മലയാളം).
+Course sales page for **The Ai Accounting**: the *AI for Accountants* course, in English and Malayalam (മലയാളം), with an admin panel.
+
+- **Website** (`index.html`): the course page with an enquiry ("Reserve your seat") form
+- **Admin** (`/admin/`): sign in to see and manage enquiries, and change the phone number, WhatsApp, email, Instagram, YouTube, address and next batch date
+
+## How it works
+
+```
+Browser ──► Vercel (static files + 3 serverless functions in /api) ──► MongoDB Atlas
+```
+
+| Endpoint | Who | What |
+|---|---|---|
+| `POST /api/leads` | anyone | submit an enquiry (validated, honeypot, max 5 per 10 min per IP) |
+| `GET/PATCH/DELETE /api/leads` | admin | list, update status/notes, delete |
+| `GET /api/settings` | anyone | contact details shown on the page (CDN-cached 30 s) |
+| `PUT /api/settings` | admin | save contact details |
+| `GET/POST/DELETE /api/auth` | — | session check / sign in / sign out |
+
+**Security:**
+- **Admin login:** one account, `ADMIN_EMAIL` + `ADMIN_PASSWORD` from environment variables. A signed, HttpOnly, `SameSite=Strict` cookie keeps you signed in for 12 hours.
+- **Brute-force limit:** 8 failed logins lock that IP out for 15 minutes.
+- **Cross-site request protection:** every request that changes data needs a same-origin `X-Requested-With` header.
+- **Input checks:** all input is validated and length-capped on the server, and objects are rejected so MongoDB `$operator` injection doesn't work.
+- **No raw IPs stored:** visitor IPs are kept only as a keyed hash, for rate limiting.
+- **Browser headers:** strict Content-Security-Policy and security headers (`vercel.json`).
+- **Admin panel:** `noindex`, and it renders enquiry text as plain text, never as HTML.
+
+## Deploy (Vercel + MongoDB Atlas): about 15 minutes
+
+### 1. MongoDB Atlas (free)
+1. Sign up at https://www.mongodb.com/cloud/atlas/register and create a **Free** cluster. Pick the **Mumbai (ap-south-1)** region on AWS, the closest to Kerala.
+2. **Database Access → Add New Database User.** Use a username and an auto-generated password, with the role *Read and write to any database*.
+3. **Network Access → Add IP Address → `0.0.0.0/0`.** Vercel functions don't have fixed IPs, so this is required; the database password still protects the data.
+4. **Connect → Drivers:** copy the connection string and put the password from step 2 into it.
+
+### 2. Vercel
+1. Go to https://vercel.com/new → **Import** the GitHub repo `Basiln7/AI-Accounting-LandingPage-`. Framework preset: **Other**. No build command.
+2. Before clicking Deploy, open **Environment Variables** and add:
+
+   | Name | Value |
+   |---|---|
+   | `MONGODB_URI` | the connection string from Atlas step 4 |
+   | `MONGODB_DB` | `aiaccounting` |
+   | `ADMIN_EMAIL` | your email (the admin login) |
+   | `ADMIN_PASSWORD` | a long password, 10+ characters |
+   | `SESSION_SECRET` | 64 random characters: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+
+3. **Deploy.** Every push to `main` redeploys automatically, and every other branch gets its own preview URL.
+4. In **Project Settings → Functions**, set the region to **Mumbai (bom1)** so it sits next to the database.
+5. Open `https://<your-project>.vercel.app/admin/`, sign in, and fill in **Site settings**.
+6. Once you know the final domain, replace the `basiln7.github.io` URLs in `index.html` (`og:image`, `og:url`, `canonical`) with it.
+
+To change the admin password, edit `ADMIN_PASSWORD` in Vercel and **Redeploy**. Everyone who is signed in gets signed out.
+
+### Cost
+
+| | Free tier | When you'd pay |
+|---|---|---|
+| **MongoDB Atlas** | Free cluster: 512 MB (roughly 500,000+ enquiries) | Never, at this size |
+| **Vercel** | Hobby: free, but **non-commercial use only** | Selling a course is commercial, so Vercel's terms require **Pro: $20/month** (1 TB bandwidth included) |
+| **Domain** (optional) | — | ~₹800–1,200/year for a `.com` or `.in` |
 
 ## Run locally
 
-It's a static site with no build step:
+Needs Node 20+ and a MongoDB, either local or an Atlas test database.
 
 ```bash
-python -m http.server 5188
+npm install
+cp .env.example .env.local   # then fill in the values
+npm run dev                  # http://localhost:5188  and  /admin/
+npm run test:api             # 35 end-to-end API checks (cleans up after itself)
 ```
 
-Then open http://localhost:5188 (add `?lang=ml` for Malayalam).
+`npm run test:api` signs in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`, and its last check locks logins from your IP for 15 minutes. Run it against a local or preview database, not the live one. To test against a Vercel preview, set `BASE=https://….vercel.app` (and the same admin values).
+
+**Design-only preview without a database:** set `backend: 'demo'` in `js/config.js`. In demo mode, data stays in your browser and the admin password is `admin123`. Never deploy in demo mode.
 
 ## Structure
 
@@ -18,8 +84,16 @@ Then open http://localhost:5188 (add `?lang=ml` for Malayalam).
 |---|---|
 | `index.html` | Page markup and all **English** text |
 | `js/i18n.js` | All **Malayalam** text, keyed by each element's `data-i18n` attribute |
-| `js/main.js` | Language switch, mobile menu, filters, counters, scroll effects |
-| `css/styles.css` | Styles (brand colours: `#0B2BD6`, `#FFFFFF`, `#0B0B0B`, `#FFD21F`) |
+| `js/main.js` | Language switch, enquiry form, contact details from settings, menu, animations |
+| `js/config.js` | `backend` (`api` / `demo`) and default contact details |
+| `js/store.js` | Browser data layer: calls `/api` (or uses localStorage in demo mode) |
+| `api/` | Vercel serverless functions; shared code in `api/_lib/core.js` |
+| `admin/` | Admin panel: enquiries, status and notes, CSV export, site settings |
+| `vercel.json` | Security headers, caching, `/admin` redirect |
+| `scripts/` | Local dev server and API tests (not deployed) |
+| `css/styles.css` | Site styles (brand colours: `#0B2BD6`, `#FFFFFF`, `#0B0B0B`, `#FFD21F`) |
 | `assets/` | Logo, favicon and social share image |
 
-After changing CSS or JS, bump the `?v=` number on the links in `index.html` so browsers load the new files.
+Prices, curriculum and the mentor bio are written in `index.html` (English) and `js/i18n.js` (Malayalam).
+After changing CSS or JS, bump the `?v=` number on the links in `index.html` (and `admin/index.html`) so browsers load the new files.
+If you edit the small inline `<script>` in the `<head>` of `index.html`, update its `sha256-…` hash in the CSP in `vercel.json`, or browsers will block it.

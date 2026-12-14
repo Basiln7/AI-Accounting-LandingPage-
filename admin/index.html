@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Admin — The Ai Accounting</title>
+  <link rel="icon" type="image/png" href="../assets/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=DM+Sans:opsz,wght@9..40,400..800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="admin.css?v=3" />
+</head>
+<body>
+  <!-- Demo-mode warning -->
+  <div class="demo-banner" data-demo hidden>
+    <strong>Demo mode.</strong> Enquiries and settings are saved in this browser only. Set <code>backend: 'api'</code> in js/config.js and deploy to Vercel with MongoDB before taking real enquiries (see README).
+  </div>
+
+  <!-- LOGIN -->
+  <main class="login" data-view="login" hidden>
+    <form class="card login__card" data-login>
+      <img src="../assets/logo-wordmark.webp" alt="The Ai Accounting" class="login__logo" width="900" height="700" />
+      <h1>Admin sign in</h1>
+      <label class="field" data-email-field><span>Email</span><input name="email" type="email" autocomplete="username" /></label>
+      <label class="field"><span>Password</span><input name="password" type="password" autocomplete="current-password" required /></label>
+      <button class="btn btn--yellow" type="submit">Sign in</button>
+      <p class="msg msg--error" data-login-msg role="alert"></p>
+      <p class="login__hint" data-demo-hint hidden>Demo password is set in <code>js/config.js</code>.</p>
+    </form>
+  </main>
+
+  <!-- DASHBOARD -->
+  <div class="app" data-view="app" hidden>
+    <header class="topbar">
+      <a href="../" class="topbar__logo" title="View website"><img src="../assets/logo-wordmark.webp" alt="The Ai Accounting" width="900" height="700" /></a>
+      <nav class="tabs" role="tablist" aria-label="Admin sections">
+        <button role="tab" aria-selected="true" aria-controls="panel-leads" id="tab-leads" data-tab="leads">Enquiries <span class="badge" data-new-count>0</span></button>
+        <button role="tab" aria-selected="false" aria-controls="panel-settings" id="tab-settings" data-tab="settings">Site settings</button>
+      </nav>
+      <div class="topbar__user">
+        <span data-user></span>
+        <a href="../" class="btn btn--ghost btn--sm" target="_blank" rel="noopener">View site ↗</a>
+        <button class="btn btn--sm" data-signout>Sign out</button>
+      </div>
+    </header>
+
+    <!-- ENQUIRIES -->
+    <section class="panel" id="panel-leads" role="tabpanel" aria-labelledby="tab-leads" data-panel="leads">
+      <div class="stats">
+        <div class="stat"><span>Total enquiries</span><strong data-stat="total">0</strong></div>
+        <div class="stat stat--yellow"><span>New (not contacted)</span><strong data-stat="new">0</strong></div>
+        <div class="stat"><span>Last 7 days</span><strong data-stat="week">0</strong></div>
+        <div class="stat stat--blue"><span>Enrolled</span><strong data-stat="enrolled">0</strong></div>
+      </div>
+
+      <div class="toolbar">
+        <label class="search"><span class="sr-only">Search</span><input type="search" placeholder="Search name, phone, email, city…" data-search /></label>
+        <label><span class="sr-only">Status</span>
+          <select data-filter-status>
+            <option value="">All statuses</option>
+            <option value="new">New</option>
+            <option value="contacted">Contacted</option>
+            <option value="enrolled">Enrolled</option>
+            <option value="not_interested">Not interested</option>
+          </select>
+        </label>
+        <label><span class="sr-only">Plan</span>
+          <select data-filter-plan>
+            <option value="">All plans</option>
+            <option>Self-paced</option>
+            <option>Live batch</option>
+            <option>Mentorship</option>
+            <option>Not sure yet</option>
+          </select>
+        </label>
+        <button class="btn btn--sm" data-refresh>↻ Refresh</button>
+        <button class="btn btn--yellow btn--sm" data-export>⬇ Export CSV</button>
+      </div>
+
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr><th>Date</th><th>Name</th><th>Phone</th><th>Email</th><th>City</th><th>Profile</th><th>Plan</th><th>Language</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr>
+          </thead>
+          <tbody data-rows></tbody>
+        </table>
+        <p class="empty" data-empty hidden>No enquiries yet. When someone fills the form on the website, they'll appear here.</p>
+      </div>
+      <p class="count" data-count></p>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" data-panel="settings" hidden>
+      <form class="card settings" data-settings novalidate>
+        <h2>Contact details on the website</h2>
+        <p class="muted">These appear in the enquiry section, footer and WhatsApp button. Changes go live as soon as you save.</p>
+        <div class="grid2">
+          <label class="field"><span>Phone number</span><input name="phone" type="tel" maxlength="30" placeholder="+91 98765 43210" /></label>
+          <label class="field"><span>WhatsApp number <small>(with country code, digits only)</small></span><input name="whatsapp" type="tel" maxlength="20" placeholder="919876543210" pattern="[0-9]{8,15}" title="Country code + number, e.g. 919876543210" /></label>
+          <label class="field"><span>Email</span><input name="email" type="email" maxlength="120" placeholder="hello@yourdomain.com" /></label>
+          <label class="field"><span>Instagram URL</span><input name="instagram" type="url" maxlength="200" placeholder="https://www.instagram.com/yourhandle" /></label>
+          <label class="field"><span>YouTube URL <small>(optional — hidden if empty)</small></span><input name="youtube" type="url" maxlength="200" placeholder="https://www.youtube.com/@yourchannel" /></label>
+          <label class="field"><span>Address / city</span><input name="address" type="text" maxlength="200" placeholder="Kochi, Kerala" /></label>
+        </div>
+        <h2>Course</h2>
+        <div class="grid2">
+          <label class="field"><span>Next batch start date <small>(shown as written)</small></span><input name="batch" type="text" maxlength="60" placeholder="5 January" /></label>
+        </div>
+        <div class="settings__actions">
+          <button class="btn btn--yellow" type="submit">Save settings</button>
+          <p class="msg" data-settings-msg role="status"></p>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- Enquiry detail dialog -->
+  <dialog class="dialog" data-dialog aria-labelledby="dlg-title">
+    <form method="dialog" class="dialog__close-form"><button class="dialog__x" aria-label="Close">×</button></form>
+    <h2 id="dlg-title" data-dlg-name></h2>
+    <dl class="details" data-dlg-details></dl>
+    <label class="field"><span>Status</span>
+      <select data-dlg-status>
+        <option value="new">New</option>
+        <option value="contacted">Contacted</option>
+        <option value="enrolled">Enrolled</option>
+        <option value="not_interested">Not interested</option>
+      </select>
+    </label>
+    <label class="field"><span>Private notes</span><textarea rows="4" maxlength="2000" data-dlg-notes placeholder="Called on…, interested in…"></textarea></label>
+    <div class="dialog__actions">
+      <button class="btn btn--danger btn--sm" data-dlg-delete>Delete</button>
+      <span class="spacer"></span>
+      <a class="btn btn--sm" data-dlg-wa target="_blank" rel="noopener">WhatsApp</a>
+      <button class="btn btn--yellow btn--sm" data-dlg-save>Save</button>
+    </div>
+  </dialog>
+
+  <div class="toast" data-toast role="status" aria-live="polite"></div>
+
+  <script src="../js/config.js?v=12"></script>
+  <script src="../js/store.js?v=12"></script>
+  <script src="admin.js?v=4"></script>
+</body>
+</html>

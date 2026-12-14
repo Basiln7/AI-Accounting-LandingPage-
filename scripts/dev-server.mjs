@@ -1,0 +1,58 @@
+// Local stand-in for Vercel: serves the static site and runs /api/*.js
+// with the same headers as vercel.json. Usage: npm run dev
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PORT = Number(process.env.PORT) || 5188;
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.webmanifest': 'application/manifest+json'
+};
+
+const vercel = JSON.parse(await fs.readFile(path.join(ROOT, 'vercel.json'), 'utf8'));
+const headerRules = (vercel.headers || []).map((r) => ({ re: new RegExp('^' + r.source + '$'), headers: r.headers }));
+const applyHeaders = (res, url) => headerRules.forEach((r) => { if (r.re.test(url)) r.headers.forEach((h) => res.setHeader(h.key, h.value)); });
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const pathname = decodeURIComponent(url.pathname);
+  applyHeaders(res, pathname);
+
+  // API functions
+  const api = pathname.match(/^\/api\/([a-z0-9-]+)\/?$/i);
+  if (api) {
+    try {
+      const mod = await import(pathToFileURL(path.join(ROOT, 'api', api[1] + '.js')).href);
+      return await mod.default(req, res);
+    } catch (e) {
+      if (e.code === 'ERR_MODULE_NOT_FOUND') { res.statusCode = 404; return res.end('Not found'); }
+      console.error(e); res.statusCode = 500; return res.end('Server error');
+    }
+  }
+
+  // Static files (never serve dotfiles, api source, scripts or node_modules)
+  let file = path.normalize(path.join(ROOT, pathname));
+  const rel = path.relative(ROOT, file);
+  if (rel.startsWith('..') || /(^|[\\/])(\.|node_modules|api|scripts)/.test(rel)) { res.statusCode = 404; return res.end('Not found'); }
+  try {
+    let stat = await fs.stat(file);
+    if (stat.isDirectory()) {
+      if (!pathname.endsWith('/')) { res.statusCode = 308; res.setHeader('Location', pathname + '/' + url.search); return res.end(); }
+      file = path.join(file, 'index.html');
+      stat = await fs.stat(file);
+    }
+    res.setHeader('Content-Type', TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream');
+    res.end(await fs.readFile(file));
+  } catch (e) {
+    res.statusCode = 404; res.end('Not found');
+  }
+});
+
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`Dev server: http://localhost:${PORT}  (admin: /admin/)`);
+  if (!process.env.MONGODB_URI) console.warn('MONGODB_URI is not set — copy .env.example to .env.local first.');
+});
