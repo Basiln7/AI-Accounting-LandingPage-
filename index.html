@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>The Ai Accounting — The podcast for accountants putting AI to work</title>
+  <meta name="description" content="The Ai Accounting is the show, community and playbook library for accountants, CAs and finance teams who want to use AI — in English and Malayalam. AI ഉപയോഗിച്ച് അക്കൗണ്ടിംഗ് പഠിക്കാം, മലയാളത്തിൽ." />
+  <meta name="theme-color" content="#0B2BD6" />
+  <link rel="icon" type="image/png" href="assets/favicon.png" />
+  <link rel="alternate" hreflang="en" href="?lang=en" />
+  <link rel="alternate" hreflang="ml" href="?lang=ml" />
+  <meta property="og:title" content="The Ai Accounting" />
+  <meta property="og:description" content="The podcast for accountants putting AI to work — English & മലയാളം." />
+  <meta property="og:image" content="assets/og-image.png" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+Chettan+2:wght@600;800&family=Bowlby+One&family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400&family=Noto+Sans+Malayalam:wght@400..800&family=Rubik+Dirt&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css?v=5" />
+  <script>
+    /* Set language before first paint to avoid a flash of the wrong language */
+    (function () {
+      var d = document.documentElement, q = new URLSearchParams(location.search).get('lang'), s = null;
+      try { s = localStorage.getItem('lang'); } catch (e) {}
+      var l = (q === 'ml' || q === 'en') ? q : (s === 'ml' ? 'ml' : 'en');
+      d.lang = l; d.className = 'js';
+    })();
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
+
+  <!-- Promo bar -->
+  <div class="promo">
+    <p><span class="promo__dot" aria-hidden="true"></span> <strong data-i18n="promo.label">Live workshop</strong> · <span data-i18n="promo.text">AI for Accountants · Kochi · 20 DEC</span> <a href="#community"><span data-i18n="promo.cta">Get tickets</span> <span aria-hidden="true">→</span></a></p>
+  </div>
+
+  <!-- Header -->
+  <header class="header" data-header>
+    <div class="container header__inner">
+      <a href="#top" class="header__logo" aria-label="The Ai Accounting — home">
+        <img src="assets/logo-wordmark.webp" alt="The Ai Accounting" width="900" height="700" />
+      </a>
+
+      <nav class="nav" id="site-nav" aria-label="Main">
+        <ul class="nav__list">
+          <li><a href="#watch" data-i18n="nav.watch">Watch</a></li>
+          <li><a href="#community" data-i18n="nav.community">Community</a></li>
+          <li><a href="#latest" data-i18n="nav.learn">Learn</a></li>
+          <li><a href="#offerings" data-i18n="nav.playbooks">Playbooks</a></li>
+          <li><a href="#tools" data-i18n="nav.tools">Tools</a></li>
+        </ul>
+        <div class="nav__cta">
+          <a href="#watch" class="btn btn--sub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.7 15V9l5.8 3-5.8 3z"/></svg> <span data-i18n="nav.subscribe">Subscribe</span> <span class="btn__count">12K</span></a>
+          <a href="#community" class="btn btn--yellow" data-i18n="cta.join">Join the Ledger Club</a>
+        </div>
+      </nav>
+
+      <div class="lang" role="group" aria-label="Language / ഭാഷ">
+        <button type="button" data-lang="en" aria-pressed="true" lang="en">EN</button>
+        <button type="button" data-lang="ml" aria-pressed="false" lang="ml">മലയാളം</button>
+      </div>
+
+      <button class="burger" aria-controls="site-nav" aria-expanded="false" aria-label="Open menu" data-burger>
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- HERO -->
+    <section class="hero" id="top">
+      <div class="doodles" aria-hidden="true">
+        <svg class="d d--tri" viewBox="0 0 40 36"><path d="M20 4 36 32H4Z"/></svg>
+        <svg class="d d--lines" viewBox="0 0 90 30"><path d="M4 12 86 4M14 26l60-6"/></svg>
+        <svg class="d d--hash" viewBox="0 0 60 60"><path d="M8 26 34 52M18 16l26 26M28 6l26 26M8 34 34 8M18 44l26-26M28 54l26-26"/></svg>
+        <svg class="d d--ring" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6"/></svg>
+        <svg class="d d--corner" viewBox="0 0 40 50"><path d="M4 6l30 12-8 28"/></svg>
+        <svg class="d d--burst" viewBox="0 0 40 60"><path d="M4 14 30 4M6 30h30M4 46l26 10"/></svg>
+        <svg class="d d--tri2" viewBox="0 0 40 36"><path d="M20 32 36 4H4Z"/></svg>
+        <svg class="d d--slash" viewBox="0 0 20 60"><path d="M4 4l12 52"/></svg>
+      </div>
+
+      <div class="container hero__grid">
+        <div class="hero__copy">
+          <p class="eyebrow eyebrow--yellow" data-i18n="hero.eyebrow">New episodes every Saturday</p>
+          <h1 class="hero__title" data-i18n="hero.title">The podcast for accountants putting <span class="hl">AI</span> to work.</h1>
+          <p class="hero__tagline" data-i18n="hero.tagline"><span lang="ml">അക്കൗണ്ടിംഗ് ഇനി AI-യോടൊപ്പം — മലയാളത്തിൽ.</span></p>
+          <p class="hero__sub" data-i18n="hero.sub">Real workflows, real tools, real practices. We sit down with CAs, CFOs and bookkeepers who swapped spreadsheets-till-midnight for AI that does the grunt work.</p>
+
+          <div class="hero__ctas">
+            <a href="#community" class="btn btn--yellow btn--lg"><span data-i18n="cta.join">Join the Ledger Club</span> <span aria-hidden="true">→</span></a>
+            <a href="#watch" class="btn btn--ghost btn--lg">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+              <span data-i18n="hero.youtube">Subscribe on YouTube</span>
+            </a>
+          </div>
+
+          <ul class="stats">
+            <li><strong data-count="12" data-suffix="K">0</strong><span data-i18n="stats.yt">YouTube subscribers</span></li>
+            <li><strong data-count="25" data-suffix="K">0</strong><span data-i18n="stats.ig">on Instagram</span></li>
+            <li><strong data-count="850" data-suffix="+">0</strong><span data-i18n="stats.members">Ledger Club members</span></li>
+          </ul>
+        </div>
+
+        <div class="hero__media">
+          <a href="#watch" class="player" aria-label="Watch the latest episode">
+            <img src="assets/logo-square.png" alt="" width="800" height="800" />
+            <span class="player__play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+            <span class="player__tag" data-i18n="hero.tag">EP 48 · 52 min</span>
+          </a>
+          <a href="#watch" class="link-arrow" data-i18n="hero.watch">▶ Watch the latest episode</a>
+          <span class="sticker sticker--hero" aria-hidden="true">EN +<br /><span class="ml-font">മലയാളം</span></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- MARQUEE (always bilingual) -->
+    <div class="marquee" aria-hidden="true">
+      <div class="marquee__track">
+        <span>GST with AI</span><b>✦</b><span class="ml-font">AI ഉപയോഗിച്ച് GST</span><b>✦</b><span>Month-end close in a day</span><b>✦</b><span class="ml-font">ഒറ്റ ദിവസത്തിൽ മന്ത്-എൻഡ് ക്ലോസ്</span><b>✦</b><span>Tally + automation</span><b>✦</b><span class="ml-font">പ്രോംപ്റ്റ് പ്ലേബുക്കുകൾ</span><b>✦</b><span>Excel copilots</span><b>✦</b><span class="ml-font">പ്രാക്ടീസ് വളർത്താം</span><b>✦</b>
+        <span>GST with AI</span><b>✦</b><span class="ml-font">AI ഉപയോഗിച്ച് GST</span><b>✦</b><span>Month-end close in a day</span><b>✦</b><span class="ml-font">ഒറ്റ ദിവസത്തിൽ മന്ത്-എൻഡ് ക്ലോസ്</span><b>✦</b><span>Tally + automation</span><b>✦</b><span class="ml-font">പ്രോംപ്റ്റ് പ്ലേബുക്കുകൾ</span><b>✦</b><span>Excel copilots</span><b>✦</b><span class="ml-font">പ്രാക്ടീസ് വളർത്താം</span><b>✦</b>
+      </div>
+    </div>
+
+    <!-- EXPLORE RAIL -->
+    <section class="section section--paper" aria-labelledby="explore-h">
+      <div class="container">
+        <div class="section__head">
+          <h2 id="explore-h" class="h2" data-i18n="explore.title">Explore everything we do.</h2>
+          <span class="swipe-hint" aria-hidden="true" data-i18n="explore.swipe">Swipe →</span>
+        </div>
+        <ul class="rail" data-reveal>
+          <li><a href="#watch" class="tile"><span class="tile__icon"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M10 9v6l5-3z" fill="currentColor"/></svg></span><span data-i18n="tile.podcast">Podcast</span></a></li>
+          <li><a href="#community" class="tile"><span class="tile__icon"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M15 14.6c2.6-.2 5.4 1 6.3 4.4"/></svg></span><span data-i18n="tile.club">Ledger Club</span></a></li>
+          <li><a href="#offerings" class="tile"><span class="tile__icon"><svg viewBox="0 0 24 24"><path d="M4 4h10l6 6v10H4z"/><path d="M14 4v6h6M8 14h8M8 17h5"/></svg></span><span data-i18n="tile.playbooks">Playbooks</span></a></li>
+          <li><a href="#offerings" class="tile"><span class="tile__icon"><svg viewBox="0 0 24 24"><path d="M3 10 12 5l9 5-9 5z"/><path d="M7 12.5V17c3 2 7 2 10 0v-4.5"/></svg></span><span data-i18n="tile.academy">Academy</span></a></li>
+          <li><a href="#tools" class="tile"><span class="tile__icon"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h2M12 18h4"/></svg></span><span data-i18n="tile.calc">Calculators</span></a></li>
+          <li><a href="#offerings" class="tile"><span class="tile__icon"><svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/><circle cx="12" cy="12" r="3"/></svg></span><span data-i18n="tile.consult">Consulting</span></a></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- LATEST FEED -->
+    <section class="section section--paper" id="latest" aria-labelledby="latest-h">
+      <div class="container">
+        <div class="section__head section__head--stack">
+          <div>
+            <p class="eyebrow" data-i18n="latest.eyebrow">Latest</p>
+            <h2 id="latest-h" class="h2" data-i18n="latest.title">Fresh off the ledger.</h2>
+            <p class="lead" data-i18n="latest.lead">Episodes, prompt playbooks and long reads — everything new this month.</p>
+          </div>
+          <div class="filters" role="tablist" aria-label="Filter">
+            <button role="tab" aria-selected="true" data-filter="all" data-i18n="filter.all">All</button>
+            <button role="tab" aria-selected="false" data-filter="episode" data-i18n="filter.episodes">Episodes</button>
+            <button role="tab" aria-selected="false" data-filter="playbook" data-i18n="filter.playbooks">Playbooks</button>
+            <button role="tab" aria-selected="false" data-filter="blog" data-i18n="filter.blog">Blog</button>
+          </div>
+        </div>
+        <p class="feed-count" aria-live="polite"><span data-feed-count>6</span> <span data-i18n="feed.shown">items shown</span></p>
+
+        <div class="feed">
+          <article class="card card--lead" data-type="episode">
+            <a href="#watch" class="card__thumb thumb thumb--blue"><span class="thumb__word">Close<br />in 1 day</span><span class="thumb__badge">EP 48</span></a>
+            <div class="card__body">
+              <p class="meta" data-i18n="c1.meta">Episode · 06 Dec · 52 min</p>
+              <h3><a href="#watch" data-i18n="c1.title">How a 6-person CA firm closes the month in a single day with AI</a></h3>
+              <p data-i18n="c1.text">Reconciliations, accruals, variance notes — the exact stack, prompts and review checklist they use, and the one step they will never automate.</p>
+            </div>
+          </article>
+          <article class="card" data-type="playbook">
+            <a href="#offerings" class="card__thumb thumb thumb--yellow"><span class="thumb__word">GST<br />prompts</span><span class="thumb__badge">FREE</span></a>
+            <div class="card__body">
+              <p class="meta" data-i18n="c2.meta">Playbook · 8 min read</p>
+              <h3><a href="#offerings" data-i18n="c2.title">25 GST reconciliation prompts that actually work</a></h3>
+            </div>
+          </article>
+          <article class="card" data-type="blog">
+            <a href="#latest" class="card__thumb thumb thumb--black"><span class="thumb__word">Will AI<br />replace CAs?</span></a>
+            <div class="card__body">
+              <p class="meta" data-i18n="c3.meta">Blog · 6 min read</p>
+              <h3><a href="#latest" data-i18n="c3.title">No. But a CA using AI will replace one who doesn't.</a></h3>
+            </div>
+          </article>
+          <article class="card" data-type="episode">
+            <a href="#watch" class="card__thumb thumb thumb--yellow"><span class="thumb__word">Tally ×<br />ChatGPT</span><span class="thumb__badge">EP 47</span></a>
+            <div class="card__body">
+              <p class="meta" data-i18n="c4.meta">Episode · 29 Nov · 41 min</p>
+              <h3><a href="#watch" data-i18n="c4.title">Plugging AI into Tally without breaking your books</a></h3>
+            </div>
+          </article>
+          <article class="card" data-type="playbook">
+            <a href="#offerings" class="card__thumb thumb thumb--blue"><span class="thumb__word">Audit<br />checklist</span><span class="thumb__badge">PRO</span></a>
+            <div class="card__body">
+              <p class="meta" data-i18n="c5.meta">Playbook · 12 min read</p>
+              <h3><a href="#offerings" data-i18n="c5.title">The AI-assisted internal audit checklist</a></h3>
+            </div>
+          </article>
+          <article class="card" data-type="blog">
+            <a href="#latest" class="card__thumb thumb thumb--white"><span class="thumb__word">Pricing<br />your time</span></a>
+            <div class="card__body">
+              <p class="meta" data-i18n="c6.meta">Blog · 5 min read</p>
+              <h3><a href="#latest" data-i18n="c6.title">Stop billing hours AI saves you. Bill outcomes.</a></h3>
+            </div>
+          </article>
+        </div>
+
+        <div class="btn-row">
+          <a href="#watch" class="btn btn--dark" data-i18n="btn.allEpisodes">All episodes</a>
+          <a href="#offerings" class="btn btn--outline" data-i18n="btn.library">Playbook library</a>
+          <a href="#latest" class="btn btn--outline" data-i18n="btn.blog">Read the blog</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- COMMUNITY OFFER -->
+    <section class="section section--blue community" id="community" aria-labelledby="community-h">
+      <div class="container community__grid">
+        <div class="community__copy" data-reveal>
+          <p class="eyebrow eyebrow--yellow" data-i18n="club.price">From ₹299/month</p>
+          <h2 id="community-h" class="h2 h2--light" data-i18n="club.title">Someone in the group has already automated it.</h2>
+          <p class="lead lead--light" data-i18n="club.lead">The Ledger Club is a paid, moderated community of accountants sharing the prompts, templates and tool stacks that work in real practices. Weekly live sessions. No pitches, no spam.</p>
+          <ul class="checks">
+            <li data-i18n="club.c1">Weekly live “build-along” sessions</li>
+            <li data-i18n="club.c2">Full prompt &amp; template vault — in English and Malayalam</li>
+            <li data-i18n="club.c3">Ask-a-CA threads answered within 24h</li>
+            <li data-i18n="club.c4">Members-only meetups across Kerala</li>
+          </ul>
+          <div class="hero__ctas">
+            <a href="#" class="btn btn--yellow btn--lg"><span data-i18n="club.join">Join now</span> <span aria-hidden="true">→</span></a>
+            <a href="#" class="btn btn--ghost btn--lg" data-i18n="club.more">Know more</a>
+          </div>
+        </div>
+
+        <div class="polaroids" data-reveal>
+          <figure class="polaroid polaroid--1"><div class="polaroid__img ph ph--a"><span>Kochi</span></div><figcaption data-i18n="club.p1">Meetup #9 · Kochi</figcaption></figure>
+          <figure class="polaroid polaroid--2"><div class="polaroid__img ph ph--b"><span>Calicut</span></div><figcaption data-i18n="club.p2">Live build-along</figcaption></figure>
+          <figure class="polaroid polaroid--3"><div class="polaroid__img ph ph--c"><span>Trivandrum</span></div><figcaption data-i18n="club.p3">Year-end close sprint</figcaption></figure>
+          <span class="sticker sticker--meet" aria-hidden="true" data-i18n="club.sticker">10 meetups<br />5 cities</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- OFFERINGS -->
+    <section class="section section--paper" id="offerings" aria-labelledby="offer-h">
+      <div class="container">
+        <div class="section__head section__head--stack">
+          <div>
+            <p class="eyebrow" data-i18n="offer.eyebrow">Everything we do</p>
+            <h2 id="offer-h" class="h2" data-i18n="offer.title">Pick your way in.</h2>
+          </div>
+        </div>
+        <div class="offers" data-reveal>
+          <a href="#" class="offer"><span class="offer__num">01</span><h3 data-i18n="o1.h">The Ai Accounting Academy</h3><p data-i18n="o1.p">A 6-week cohort that takes your practice from “I tried ChatGPT once” to an automated close.</p><span class="offer__cta" data-i18n="o1.cta">Apply →</span></a>
+          <a href="#" class="offer offer--yellow"><span class="offer__num">02</span><h3 data-i18n="o2.h">Playbook Library</h3><p data-i18n="o2.p">Copy-paste prompts and SOPs for GST, TDS, audits, MIS reports and client emails.</p><span class="offer__cta" data-i18n="o2.cta">Browse →</span></a>
+          <a href="#" class="offer"><span class="offer__num">03</span><h3 data-i18n="o3.h">Ledger Club</h3><p data-i18n="o3.p">The paid community for accountants who build with AI, not just read about it.</p><span class="offer__cta" data-i18n="o3.cta">Join →</span></a>
+          <a href="#" class="offer"><span class="offer__num">04</span><h3 data-i18n="o4.h">Free Calculators</h3><p data-i18n="o4.p">GST, TDS, depreciation and AI-ROI calculators that run in your browser.</p><span class="offer__cta" data-i18n="o4.cta">See tools →</span></a>
+          <a href="#" class="offer offer--blue"><span class="offer__num">05</span><h3 data-i18n="o5.h">Firm Consulting</h3><p data-i18n="o5.p">We map your workflows, pick the tools and train your team. Done with you.</p><span class="offer__cta" data-i18n="o5.cta">Book a call →</span></a>
+          <a href="#" class="offer"><span class="offer__num">06</span><h3 data-i18n="o6.h">Sponsor the Show</h3><p data-i18n="o6.p">Reach thousands of accountants and finance leaders who buy software.</p><span class="offer__cta" data-i18n="o6.cta">Visit →</span></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- TOOLS WALL -->
+    <section class="section section--paper tools" id="tools" aria-labelledby="tools-h">
+      <div class="container">
+        <p class="eyebrow" data-i18n="tools.eyebrow">The stack</p>
+        <h2 id="tools-h" class="h2" data-i18n="tools.title">Tools we break down on the show.</h2>
+      </div>
+      <div class="logo-marquee">
+        <ul class="logo-marquee__track">
+          <li>Tally Prime</li><li>Zoho Books</li><li>QuickBooks</li><li>Xero</li><li>Microsoft Excel</li><li>Power BI</li><li>ChatGPT</li><li>Claude</li><li>Gemini</li><li>Google Sheets</li><li>Zapier</li><li>Notion</li>
+        </ul>
+        <ul class="logo-marquee__track" aria-hidden="true">
+          <li>Tally Prime</li><li>Zoho Books</li><li>QuickBooks</li><li>Xero</li><li>Microsoft Excel</li><li>Power BI</li><li>ChatGPT</li><li>Claude</li><li>Gemini</li><li>Google Sheets</li><li>Zapier</li><li>Notion</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- HOST -->
+    <section class="section section--yellow host" aria-labelledby="host-h">
+      <div class="container host__grid">
+        <div class="host__photo" data-reveal>
+          <div class="host__frame">
+            <svg viewBox="0 0 200 220" aria-hidden="true"><circle cx="100" cy="78" r="42"/><path d="M22 220c6-52 40-82 78-82s72 30 78 82z"/></svg>
+            <span data-i18n="host.photo">Your photo here</span>
+          </div>
+        </div>
+        <div class="host__copy" data-reveal>
+          <p class="eyebrow" data-i18n="host.eyebrow">The host</p>
+          <h2 id="host-h" class="h2" data-i18n="host.title">I've closed books for a decade. Here's what AI actually changed — and what it didn't.</h2>
+          <p class="lead" data-i18n="host.lead">Chartered accountant and practice owner. On The Ai Accounting I talk to the people doing the work — in English and Malayalam — and test every tool on real client files before recommending it.</p>
+          <a href="#" class="link-arrow link-arrow--dark" data-i18n="host.cta">About the show →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- EPISODES -->
+    <section class="section section--paper" id="watch" aria-labelledby="ep-h">
+      <div class="container">
+        <div class="section__head">
+          <div>
+            <h2 id="ep-h" class="h2" data-i18n="ep.title">Start with an episode.</h2>
+            <p class="lead" data-i18n="ep.lead">New every Saturday.</p>
+          </div>
+          <a href="#" class="link-arrow link-arrow--dark" data-i18n="ep.all">All episodes →</a>
+        </div>
+        <div class="episodes" data-reveal>
+          <a href="#" class="ep">
+            <div class="ep__thumb thumb thumb--blue"><span class="thumb__word">Close<br />in 1 day</span><span class="ep__play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span></div>
+            <p class="meta" data-i18n="e1.meta">06 DEC · 52 min</p>
+            <h3 data-i18n="e1.title">How a 6-person CA firm closes the month in a single day</h3>
+          </a>
+          <a href="#" class="ep">
+            <div class="ep__thumb thumb thumb--yellow"><span class="thumb__word">Tally ×<br />ChatGPT</span><span class="ep__play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span></div>
+            <p class="meta" data-i18n="e2.meta">29 NOV · 41 min</p>
+            <h3 data-i18n="e2.title">Plugging AI into Tally without breaking your books</h3>
+          </a>
+          <a href="#" class="ep">
+            <div class="ep__thumb thumb thumb--black"><span class="thumb__word">₹0 to<br />₹1 Cr</span><span class="ep__play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span></div>
+            <p class="meta" data-i18n="e3.meta">22 NOV · 58 min</p>
+            <h3 data-i18n="e3.title">Building a ₹1 Cr bookkeeping practice with a team of three</h3>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section section--paper faq" aria-labelledby="faq-h">
+      <div class="container faq__grid">
+        <div>
+          <p class="eyebrow">FAQ</p>
+          <h2 id="faq-h" class="h2" data-i18n="faq.title">Questions, answered.</h2>
+        </div>
+        <div class="faq__list">
+          <details>
+            <summary data-i18n="faq.q0">Is the show in English or Malayalam?</summary>
+            <p data-i18n="faq.a0">Both. Episodes are mostly in Malayalam with accounting terms in English, and every playbook comes in English and Malayalam. Use the EN / മലയാളം switch at the top to read this page in either language.</p>
+          </details>
+          <details>
+            <summary data-i18n="faq.q1">Do I need to know coding to use AI in accounting?</summary>
+            <p data-i18n="faq.a1">No. Everything we teach starts with tools you already use — Excel, Tally, Zoho, ChatGPT. Where automation helps, we give you copy-paste templates.</p>
+          </details>
+          <details>
+            <summary data-i18n="faq.q2">Is it safe to put client data into AI tools?</summary>
+            <p data-i18n="faq.a2">Only with the right setup. We have a full episode and playbook on data masking, enterprise plans and firm-wide AI policies.</p>
+          </details>
+          <details>
+            <summary data-i18n="faq.q3">Who is the Ledger Club for?</summary>
+            <p data-i18n="faq.a3">CAs, CMAs, bookkeepers, accounts executives and finance managers who want to work faster and grow — from students to firm partners.</p>
+          </details>
+          <details>
+            <summary data-i18n="faq.q4">Can I cancel my membership anytime?</summary>
+            <p data-i18n="faq.a4">Yes. Monthly plans can be cancelled from your account in one click. No questions asked.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- BIG CTA -->
+    <section class="section section--blue cta-band" aria-labelledby="cta-h">
+      <div class="container cta-band__inner" data-reveal>
+        <img src="assets/logo-wordmark.webp" alt="" class="cta-band__logo" width="900" height="700" loading="lazy" />
+        <div>
+          <h2 id="cta-h" class="h2 h2--light" data-i18n="guest.title">Got a story the industry should hear?</h2>
+          <p class="lead lead--light" data-i18n="guest.lead">We're always looking for accountants doing something smart with AI.</p>
+          <div class="hero__ctas">
+            <a href="#" class="btn btn--yellow btn--lg" data-i18n="guest.cta">Apply to be a guest →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEO copy: always shown in both languages -->
+    <section class="seo">
+      <div class="container">
+        <p lang="en">The Ai Accounting is a podcast, community and learning platform for chartered accountants, bookkeepers and finance professionals in India. We cover practical uses of artificial intelligence in GST compliance, TDS, audits, month-end close, MIS reporting and practice growth — with free playbooks, calculators and a paid community, the Ledger Club.</p>
+        <p lang="ml">ചാർട്ടേഡ് അക്കൗണ്ടന്റുമാർക്കും ബുക്ക്‌കീപ്പർമാർക്കും ഫിനാൻസ് പ്രൊഫഷണലുകൾക്കുമായുള്ള പോഡ്‌കാസ്റ്റും കമ്മ്യൂണിറ്റിയും പഠന പ്ലാറ്റ്‌ഫോമുമാണ് The Ai Accounting. GST, TDS, ഓഡിറ്റ്, മന്ത്-എൻഡ് ക്ലോസ്, MIS റിപ്പോർട്ടിംഗ്, പ്രാക്ടീസ് വളർച്ച എന്നിവയിൽ ആർട്ടിഫിഷ്യൽ ഇന്റലിജൻസിന്റെ പ്രായോഗിക ഉപയോഗങ്ങൾ മലയാളത്തിലും ഇംഗ്ലീഷിലും — സൗജന്യ പ്ലേബുക്കുകളും കാൽക്കുലേറ്ററുകളും പെയ്ഡ് കമ്മ്യൂണിറ്റിയായ ലെഡ്ജർ ക്ലബ്ബും.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="footer">
+    <div class="container footer__grid">
+      <div class="footer__brand">
+        <img src="assets/logo-wordmark.webp" alt="The Ai Accounting" width="900" height="700" loading="lazy" />
+        <p data-i18n="footer.tagline">The podcast for accountants putting AI to work.</p>
+        <div class="socials">
+          <a href="#" aria-label="YouTube"><svg viewBox="0 0 24 24"><path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.7 15V9l5.8 3-5.8 3z"/></svg></a>
+          <a href="#" aria-label="Instagram"><svg viewBox="0 0 24 24"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 8.2a3.2 3.2 0 1 1 0-6.4 3.2 3.2 0 0 1 0 6.4zM17.3 5.5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zM12 2.2c2.7 0 3 0 4 .1 3.3.2 4.9 1.7 5.1 5.1.1 1 .1 1.3.1 4s0 3-.1 4c-.2 3.3-1.7 4.9-5.1 5.1-1 .1-1.3.1-4 .1s-3 0-4-.1c-3.4-.2-4.9-1.8-5.100-5.1-.1-1-.1-1.3-.1-4s0-3 .1-4C3.1 4 4.7 2.5 8 2.3c1-.1 1.3-.1 4-.1z"/></svg></a>
+          <a href="#" aria-label="LinkedIn"><svg viewBox="0 0 24 24"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9.5h4V21H3zM9.5 9.5h3.8v1.6h.1c.5-1 1.8-2 3.8-2 4 0 4.8 2.6 4.8 6V21h-4v-5.2c0-1.3 0-2.9-1.8-2.9s-2 1.4-2 2.8V21h-4z"/></svg></a>
+          <a href="#" aria-label="Spotify"><svg viewBox="0 0 24 24"><path d="M12 1.5a10.5 10.5 0 1 0 0 21 10.5 10.5 0 0 0 0-21zm4.8 15.2a.7.7 0 0 1-.9.2c-2.5-1.5-5.6-1.8-9.3-1a.7.7 0 1 1-.3-1.3c4-.9 7.5-.5 10.3 1.2.3.2.4.6.2.9zm1.3-2.900a.8.8 0 0 1-1.1.3c-2.8-1.7-7.1-2.2-10.4-1.2a.8.8 0 1 1-.5-1.600c3.8-1.1 8.5-.6 11.7 1.4.4.2.5.7.3 1.1zm.1-3c-3.4-2-9-2.2-12.2-1.2a1 1 0 1 1-.6-1.9c3.7-1.1 9.9-.9 13.8 1.4a1 1 0 0 1-1 1.7z"/></svg></a>
+        </div>
+      </div>
+      <nav aria-label="Company"><h4 data-i18n="f.company">Company</h4><ul><li><a href="#" data-i18n="f.about">About</a></li><li><a href="#" data-i18n="f.careers">Careers</a></li><li><a href="#" data-i18n="f.sponsor">Sponsor</a></li><li><a href="#" data-i18n="f.contact">Contact</a></li><li><a href="#" data-i18n="f.privacy">Privacy</a></li><li><a href="#" data-i18n="f.terms">Terms</a></li><li><a href="#" data-i18n="f.refund">Refund policy</a></li></ul></nav>
+      <nav aria-label="Resources"><h4 data-i18n="f.resources">Resources</h4><ul><li><a href="#" data-i18n="f.episodes">Episodes</a></li><li><a href="#" data-i18n="f.playbooks">Playbooks</a></li><li><a href="#" data-i18n="f.blog">Blog</a></li><li><a href="#" data-i18n="f.gst">GST calculator</a></li><li><a href="#" data-i18n="f.tds">TDS calculator</a></li><li><a href="#" data-i18n="f.roi">AI-ROI calculator</a></li></ul></nav>
+      <div class="footer__news">
+        <h4>The Saturday Ledger</h4>
+        <p data-i18n="news.text">One email a week. The best prompt, tool and episode — nothing else.</p>
+        <form class="news" data-news novalidate>
+          <label for="news-email" class="sr-only">Email</label>
+          <input id="news-email" type="email" name="email" placeholder="you@firm.com" required autocomplete="email" />
+          <button class="btn btn--yellow" type="submit" data-i18n="news.btn">Subscribe</button>
+        </form>
+        <p class="news__msg" data-news-msg role="status"></p>
+      </div>
+    </div>
+    <div class="container footer__base">
+      <p>© <span data-year>2026</span> The Ai Accounting. <span data-i18n="f.rights">All rights reserved.</span></p>
+      <p data-i18n="f.made">Made with ✦ for accountants who'd rather be home by six.</p>
+    </div>
+  </footer>
+
+  <!-- Sticky mobile CTA + WhatsApp -->
+  <a href="#community" class="sticky-cta"><span data-i18n="cta.join">Join the Ledger Club</span> →</a>
+  <a href="#" class="whatsapp" aria-label="WhatsApp"><svg viewBox="0 0 24 24"><path d="M17.5 14.4c-.3-.1-1.8-.9-2-1s-.5-.1-.7.1-.8 1-.9 1.2-.3.2-.6.1a8 8 0 0 1-4-3.5c-.3-.5.3-.5.9-1.6.1-.2 0-.4 0-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6a1.100 1.100 0 0 0-.8.4 3.400 3.400 0 0 0-1 2.500 5.900 5.900 0 0 0 1.200 3.100 13.400 13.400 0 0 0 5.200 4.600c1.900.8 2.700.9 3.600.7.6-.1 1.800-.7 2-1.400s.3-1.300.2-1.400l-.9-.6zM12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.3a8.3 8.3 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.3 8.3 0 1 1 12 20.3z"/></svg></a>
+
+  <script src="js/i18n.js?v=5" defer></script>
+  <script src="js/main.js?v=5" defer></script>
+</body>
+</html>
