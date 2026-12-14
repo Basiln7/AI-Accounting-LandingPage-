@@ -19,7 +19,7 @@ export default handler({
   },
 
   async PUT(req, res) {
-    requireAdmin(req);
+    await requireAdmin(req);
     const s = cleanSettings(await readJson(req));
     await (await db()).collection('settings').updateOne(
       { _id: DOC_ID },

@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "node --env-file-if-exists=.env.local scripts/dev-server.mjs",
-    "test:api": "node --env-file-if-exists=.env.local scripts/api-test.mjs"
+    "test:api": "node --env-file-if-exists=.env.local scripts/api-test.mjs",
+    "admin": "node --env-file-if-exists=.env.local scripts/admin.mjs"
   },
   "engines": {
     "node": ">=20"

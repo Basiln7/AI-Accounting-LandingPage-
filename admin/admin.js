@@ -144,7 +144,11 @@
       tr.querySelectorAll('button.link, button.icon-btn').forEach((b) => b.addEventListener('click', () => openLead(l)));
       return tr;
     }));
-    $('[data-empty]').hidden = leads.length > 0;
+    const empty = $('[data-empty]');
+    empty.hidden = rows.length > 0;
+    empty.textContent = leads.length
+      ? 'No enquiries match your search or filters.'
+      : "No enquiries yet. When someone fills the form on the website, they'll appear here.";
     $('[data-count]').textContent = leads.length ? `Showing ${rows.length} of ${leads.length}` : '';
 
     const weekAgo = Date.now() - 7 * 864e5;

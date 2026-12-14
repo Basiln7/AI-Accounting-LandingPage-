@@ -8,7 +8,7 @@ const MAX_ATTEMPTS = 8; // failed logins per IP per 15 minutes (attempts expire 
 
 export default handler({
   async GET(req, res) {
-    send(res, 200, { session: getSession(req) });
+    send(res, 200, { session: await getSession(req) });
   },
 
   async POST(req, res) {
@@ -18,13 +18,16 @@ export default handler({
     if ((await attempts.countDocuments({ key })) >= MAX_ATTEMPTS) {
       throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
     }
-    if (typeof email !== 'string' || typeof password !== 'string' || !checkCredentials(email, password)) {
+    const admin = typeof email === 'string' && typeof password === 'string' && password.length <= 200
+      ? await checkCredentials(email, password)
+      : null;
+    if (!admin) {
       await attempts.insertOne({ key, at: new Date() });
       throw new HttpError(401, 'Wrong email or password.');
     }
     await attempts.deleteMany({ key });
-    const e = email.trim().toLowerCase();
-    send(res, 200, { session: { email: e } }, { 'Set-Cookie': sessionCookie(req, e) });
+    await (await db()).collection('admins').updateOne({ _id: admin._id }, { $set: { last_login_at: new Date() } });
+    send(res, 200, { session: { email: admin.email } }, { 'Set-Cookie': sessionCookie(req, admin) });
   },
 
   async DELETE(req, res) {

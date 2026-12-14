@@ -10,8 +10,6 @@ const env = (k, fallback = '') => (process.env[k] || fallback).trim();
 export const config = () => ({
   uri: env('MONGODB_URI'),
   dbName: env('MONGODB_DB', 'aiaccounting'),
-  adminEmail: env('ADMIN_EMAIL').toLowerCase(),
-  adminPassword: process.env.ADMIN_PASSWORD || '',
   secret: env('SESSION_SECRET')
 });
 
@@ -34,7 +32,8 @@ export async function db() {
       database.collection('leads').createIndex({ ip_hash: 1, created_at: -1 }),
       // Login attempts delete themselves after 15 minutes
       database.collection('login_attempts').createIndex({ at: 1 }, { expireAfterSeconds: 900 }),
-      database.collection('login_attempts').createIndex({ key: 1, at: -1 })
+      database.collection('login_attempts').createIndex({ key: 1, at: -1 }),
+      database.collection('admins').createIndex({ email: 1 }, { unique: true })
     ]).catch((e) => { indexesPromise = null; throw e; });
   }
   await indexesPromise;
@@ -116,31 +115,69 @@ export function handler(routes) {
 
 export const query = (req) => new URL(req.url, 'http://x').searchParams;
 
+/* ---------------- Admin passwords (scrypt, stored in the "admins" collection) ---------------- */
+const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 };
+const scrypt = (password, salt, o) => new Promise((resolve, reject) =>
+  crypto.scrypt(String(password).normalize('NFKC'), salt, o.keylen, { N: o.N, r: o.r, p: o.p, maxmem: 64 * 1024 * 1024 }, (e, k) => (e ? reject(e) : resolve(k))));
+
+/** Returns "scrypt$N$r$p$salt$hash" — the plain password is never stored. */
+export async function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  const key = await scrypt(password, salt, SCRYPT);
+  return ['scrypt', SCRYPT.N, SCRYPT.r, SCRYPT.p, salt.toString('base64'), key.toString('base64')].join('$');
+}
+
+export async function verifyPassword(password, stored) {
+  const [alg, N, r, p, salt, hash] = String(stored || '').split('$');
+  if (alg !== 'scrypt' || !salt || !hash) return false;
+  const expected = Buffer.from(hash, 'base64');
+  const key = await scrypt(password, Buffer.from(salt, 'base64'), { N: +N, r: +r, p: +p, keylen: expected.length });
+  return key.length === expected.length && crypto.timingSafeEqual(key, expected);
+}
+
+export const normEmail = (e) => String(e || '').trim().toLowerCase();
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Used when the email is unknown, so a wrong email takes as long as a wrong password
+// (attackers can't discover which emails are admins by timing the response).
+let dummyHash = null;
+
+/** Returns the admin document if email + password match, else null. */
+export async function checkCredentials(email, password) {
+  const admin = await (await db()).collection('admins').findOne({ email: normEmail(email) });
+  if (!admin) {
+    dummyHash = dummyHash || (await hashPassword(crypto.randomBytes(16).toString('hex')));
+    await verifyPassword(password, dummyHash);
+    return null;
+  }
+  return (await verifyPassword(password, admin.password_hash)) ? admin : null;
+}
+
 /* ---------------- Admin session (signed, HttpOnly cookie) ---------------- */
 const COOKIE = 'aia_session';
 const SESSION_HOURS = 12;
 const b64 = (s) => Buffer.from(s).toString('base64url');
-const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
 
 function signingKey() {
-  const { secret, adminPassword } = config();
+  const { secret } = config();
   if (secret.length < 32) throw new HttpError(500, 'Server is not configured (SESSION_SECRET must be 32+ characters).');
-  // Password is part of the key: changing ADMIN_PASSWORD signs everyone out.
-  return crypto.createHmac('sha256', secret).update('v1|' + sha(adminPassword).toString('hex')).digest();
+  return crypto.createHmac('sha256', secret).update('session-v2').digest();
 }
 const sign = (payload) => crypto.createHmac('sha256', signingKey()).update(payload).digest('base64url');
+// Ties a session to the current password: changing it (or removing the admin) signs them out.
+const pwTag = (hash) => crypto.createHmac('sha256', signingKey()).update(String(hash)).digest('base64url').slice(0, 16);
 
 const isSecure = (req) => String(req.headers['x-forwarded-proto'] || '').startsWith('https') || !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host(req));
 const cookieAttrs = (req, maxAge) =>
   `Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}` + (isSecure(req) ? '; Secure' : '');
 
-export function sessionCookie(req, email) {
-  const payload = b64(JSON.stringify({ e: email, x: Date.now() + SESSION_HOURS * 3600e3 }));
+export function sessionCookie(req, admin) {
+  const payload = b64(JSON.stringify({ e: admin.email, x: Date.now() + SESSION_HOURS * 3600e3, v: pwTag(admin.password_hash) }));
   return `${COOKIE}=${payload}.${sign(payload)}; ${cookieAttrs(req, SESSION_HOURS * 3600)}`;
 }
 export const clearCookie = (req) => `${COOKIE}=; ${cookieAttrs(req, 0)}`;
 
-export function getSession(req) {
+export async function getSession(req) {
   const raw = String(req.headers.cookie || '').split(';').map((c) => c.trim()).find((c) => c.startsWith(COOKIE + '='));
   if (!raw) return null;
   const [payload, mac] = raw.slice(COOKIE.length + 1).split('.');
@@ -148,34 +185,24 @@ export function getSession(req) {
   const expected = Buffer.from(sign(payload));
   const given = Buffer.from(mac);
   if (expected.length !== given.length || !crypto.timingSafeEqual(expected, given)) return null;
-  try {
-    const { e, x } = JSON.parse(Buffer.from(payload, 'base64url').toString());
-    if (typeof x !== 'number' || x < Date.now()) return null;
-    if (e !== config().adminEmail) return null;
-    return { email: e };
-  } catch (err) { return null; }
+  let data;
+  try { data = JSON.parse(Buffer.from(payload, 'base64url').toString()); } catch (err) { return null; }
+  if (typeof data.x !== 'number' || data.x < Date.now() || typeof data.e !== 'string') return null;
+  const admin = await (await db()).collection('admins').findOne({ email: data.e });
+  if (!admin || pwTag(admin.password_hash) !== data.v) return null;
+  return { email: admin.email };
 }
 
-export function requireAdmin(req) {
-  const s = getSession(req);
+export async function requireAdmin(req) {
+  const s = await getSession(req);
   if (!s) throw new HttpError(401, 'Please sign in again.');
   return s;
-}
-
-/** Constant-time check of the admin email + password from the environment. */
-export function checkCredentials(email, password) {
-  const { adminEmail, adminPassword } = config();
-  if (!adminEmail || adminPassword.length < 10) throw new HttpError(500, 'Server is not configured (ADMIN_EMAIL / ADMIN_PASSWORD).');
-  const okEmail = crypto.timingSafeEqual(sha(String(email).trim().toLowerCase()), sha(adminEmail));
-  const okPass = crypto.timingSafeEqual(sha(password), sha(adminPassword));
-  return okEmail && okPass;
 }
 
 /* ---------------- Validation ---------------- */
 export const STATUSES = ['new', 'contacted', 'enrolled', 'not_interested'];
 export const SETTING_KEYS = ['phone', 'whatsapp', 'email', 'instagram', 'youtube', 'address', 'batch'];
 const LEAD_FIELDS = { name: 200, phone: 40, email: 200, city: 200, profile: 200, plan: 100, language: 50, message: 1000, source: 200 };
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const str = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, max);
 

@@ -20,7 +20,8 @@ Browser ──► Vercel (static files + 3 serverless functions in /api) ──�
 | `GET/POST/DELETE /api/auth` | — | session check / sign in / sign out |
 
 **Security:**
-- **Admin login:** one account, `ADMIN_EMAIL` + `ADMIN_PASSWORD` from environment variables. A signed, HttpOnly, `SameSite=Strict` cookie keeps you signed in for 12 hours.
+- **Admin logins:** stored in MongoDB (`admins` collection). Passwords are saved only as salted **scrypt** hashes, never in plain text. A signed, HttpOnly, `SameSite=Strict` cookie keeps you signed in for 12 hours.
+- **Sessions follow the database:** changing an admin's password or removing the admin signs out their open sessions straight away. A wrong email takes as long to reject as a wrong password, so nobody can work out which emails are admins.
 - **Brute-force limit:** 8 failed logins lock that IP out for 15 minutes.
 - **Cross-site request protection:** every request that changes data needs a same-origin `X-Requested-With` header.
 - **Input checks:** all input is validated and length-capped on the server, and objects are rejected so MongoDB `$operator` injection doesn't work.
@@ -44,16 +45,28 @@ Browser ──► Vercel (static files + 3 serverless functions in /api) ──�
    |---|---|
    | `MONGODB_URI` | the connection string from Atlas step 4 |
    | `MONGODB_DB` | `aiaccounting` |
-   | `ADMIN_EMAIL` | your email (the admin login) |
-   | `ADMIN_PASSWORD` | a long password, 10+ characters |
    | `SESSION_SECRET` | 64 random characters: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 
 3. **Deploy.** Every push to `main` redeploys automatically, and every other branch gets its own preview URL.
 4. In **Project Settings → Functions**, set the region to **Mumbai (bom1)** so it sits next to the database.
-5. Open `https://<your-project>.vercel.app/admin/`, sign in, and fill in **Site settings**.
-6. Once you know the final domain, replace the `basiln7.github.io` URLs in `index.html` (`og:image`, `og:url`, `canonical`) with it.
+5. **Create your admin login** in the live database, from this folder on your computer (the password is typed at a hidden prompt):
+   ```bash
+   npm install
+   MONGODB_URI="<Atlas connection string>" MONGODB_DB=aiaccounting npm run admin -- add you@example.com
+   ```
+   In PowerShell: `$env:MONGODB_URI="<Atlas connection string>"; $env:MONGODB_DB="aiaccounting"; npm run admin -- add you@example.com`
+6. Open `https://<your-project>.vercel.app/admin/`, sign in, and fill in **Site settings**.
+7. Once you know the final domain, replace the `basiln7.github.io` URLs in `index.html` (`og:image`, `og:url`, `canonical`) with it.
 
-To change the admin password, edit `ADMIN_PASSWORD` in Vercel and **Redeploy**. Everyone who is signed in gets signed out.
+### Managing admins
+
+| Task | Command (with `MONGODB_URI` / `MONGODB_DB` pointing at the database) |
+|---|---|
+| Add an admin, or change a password | `npm run admin -- add someone@example.com` |
+| List admins and their last login | `npm run admin -- list` |
+| Remove an admin | `npm run admin -- remove someone@example.com` |
+
+Passwords need 10+ characters. Changing a password or removing an admin signs that person out everywhere.
 
 ### Cost
 
@@ -70,11 +83,12 @@ Needs Node 20+ and a MongoDB, either local or an Atlas test database.
 ```bash
 npm install
 cp .env.example .env.local   # then fill in the values
+npm run admin -- add you@example.com   # create a local admin
 npm run dev                  # http://localhost:5188  and  /admin/
-npm run test:api             # 35 end-to-end API checks (cleans up after itself)
+npm run test:api             # 39 end-to-end API checks (cleans up after itself)
 ```
 
-`npm run test:api` signs in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`, and its last check locks logins from your IP for 15 minutes. Run it against a local or preview database, not the live one. To test against a Vercel preview, set `BASE=https://….vercel.app` (and the same admin values).
+`npm run test:api` signs in with `TEST_ADMIN_EMAIL` / `TEST_ADMIN_PASSWORD`, and its last check locks logins from your IP for 15 minutes. Run it against a local or preview database, not the live one. To test against a Vercel preview, set `BASE=https://….vercel.app` (and the same admin values).
 
 **Design-only preview without a database:** set `backend: 'demo'` in `js/config.js`. In demo mode, data stays in your browser and the admin password is `admin123`. Never deploy in demo mode.
 
@@ -90,7 +104,7 @@ npm run test:api             # 35 end-to-end API checks (cleans up after itself)
 | `api/` | Vercel serverless functions; shared code in `api/_lib/core.js` |
 | `admin/` | Admin panel: enquiries, status and notes, CSV export, site settings |
 | `vercel.json` | Security headers, caching, `/admin` redirect |
-| `scripts/` | Local dev server and API tests (not deployed) |
+| `scripts/` | Local dev server, `admin.mjs` (manage admin logins) and API tests (not deployed) |
 | `css/styles.css` | Site styles (brand colours: `#0B2BD6`, `#FFFFFF`, `#0B0B0B`, `#FFD21F`) |
 | `assets/` | Logo, favicon and social share image |
 

@@ -1,10 +1,10 @@
 // End-to-end API checks against a running server (npm run dev, or a Vercel preview URL).
-// Usage: npm run test:api            (uses ADMIN_EMAIL / ADMIN_PASSWORD from .env.local)
+// Usage: npm run test:api            (uses TEST_ADMIN_EMAIL / TEST_ADMIN_PASSWORD from .env.local)
 //        BASE=https://your-preview.vercel.app npm run test:api
 // Leaves a clean database: every enquiry it creates is deleted at the end.
 const BASE = (process.env.BASE || 'http://localhost:5188').replace(/\/$/, '');
-const EMAIL = process.env.ADMIN_EMAIL;
-const PASSWORD = process.env.ADMIN_PASSWORD;
+const EMAIL = process.env.TEST_ADMIN_EMAIL;
+const PASSWORD = process.env.TEST_ADMIN_PASSWORD;
 let cookie = '';
 let failed = 0;
 
@@ -57,6 +57,8 @@ check('saving settings needs login', r.status === 401, r.status);
 // --- Login
 r = await call('POST', 'auth', { email: EMAIL, password: 'wrong-password' });
 check('wrong password rejected', r.status === 401, r.status);
+r = await call('POST', 'auth', { email: 'nobody@example.test', password: PASSWORD });
+check('unknown admin email rejected', r.status === 401, r.status);
 r = await call('POST', 'auth', { email: { $ne: null }, password: { $ne: null } });
 check('NoSQL-injection login rejected', r.status === 401, r.status);
 r = await call('POST', 'auth', { email: EMAIL.toUpperCase(), password: PASSWORD });
@@ -118,6 +120,23 @@ for (const l of ours) await call('DELETE', 'leads?id=' + l.id);
 r = await call('DELETE', 'leads?id=' + mine?.id);
 check('deleted lead is gone (404 on second delete)', r.status === 404, r.status);
 
+// --- Session tied to the admin record in MongoDB (only when the test can reach the DB)
+if (process.env.MONGODB_URI && !process.env.BASE) {
+  const { db, hashPassword } = await import('../api/_lib/core.js');
+  const admins = (await db()).collection('admins');
+  const original = await admins.findOne({ email: EMAIL.toLowerCase() });
+  await admins.updateOne({ _id: original._id }, { $set: { password_hash: await hashPassword('temporary-' + Date.now()) } });
+  r = await call('GET', 'leads');
+  check('changing the password signs out old sessions', r.status === 401, r.status);
+  await admins.updateOne({ _id: original._id }, { $set: { password_hash: original.password_hash } });
+  r = await call('GET', 'leads');
+  check('session valid again once password restored', r.status === 200, r.status);
+  await admins.deleteOne({ _id: original._id });
+  r = await call('GET', 'auth');
+  check('removing the admin signs them out', r.data?.session === null);
+  await admins.insertOne(original);
+}
+
 // --- Logout
 r = await call('DELETE', 'auth');
 check('logout clears cookie', /Max-Age=0/.test(r.res.headers.get('set-cookie') || ''));
@@ -128,4 +147,4 @@ for (let i = 0; i < 9; i++) codes.push((await call('POST', 'auth', { email: EMAI
 check('login locked after repeated failures', codes.at(-1) === 429, codes.join(','));
 
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll checks passed');
-process.exit(failed ? 1 : 0);
+process.exit(failed ? 1 : 0); // exit also closes the DB connection
