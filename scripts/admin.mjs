@@ -3,6 +3,7 @@
 //   npm run admin -- add you@example.com      create an admin, or change their password
 //   npm run admin -- list                     show admin emails
 //   npm run admin -- remove you@example.com   delete an admin (signs them out)
+//   npm run admin -- unlock                   clear the "Too many attempts" login lockout
 //
 // Uses MONGODB_URI / MONGODB_DB from .env.local. To manage the LIVE database, run with the
 // Atlas connection string, e.g.  MONGODB_URI="mongodb+srv://..." npm run admin -- add you@example.com
@@ -58,6 +59,12 @@ async function main() {
     return;
   }
 
+  if (cmd === 'unlock') {
+    const r = await (await db()).collection('login_attempts').deleteMany({});
+    console.log(`Login lockout cleared (${r.deletedCount} failed attempt${r.deletedCount === 1 ? '' : 's'} removed).`);
+    return;
+  }
+
   if (!EMAIL_RE.test(email)) throw new Error('Give a valid email, e.g.  npm run admin -- ' + (cmd || 'add') + ' you@example.com');
 
   if (cmd === 'add') {
@@ -80,7 +87,7 @@ async function main() {
     return;
   }
 
-  throw new Error('Usage: npm run admin -- add|list|remove [email]');
+  throw new Error('Usage: npm run admin -- add|list|remove [email]   or   npm run admin -- unlock');
 }
 
 main()

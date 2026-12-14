@@ -22,6 +22,15 @@ const server = http.createServer(async (req, res) => {
   const pathname = decodeURIComponent(url.pathname);
   applyHeaders(res, pathname);
 
+  // One line per request: API calls always, static files only when they fail
+  const started = Date.now();
+  res.on('finish', () => {
+    if (!pathname.startsWith('/api/') && res.statusCode < 400) return;
+    const ms = String(Date.now() - started).padStart(4);
+    const color = res.statusCode >= 500 ? 31 : res.statusCode >= 400 ? 33 : 32;
+    console.log(`${new Date().toLocaleTimeString()}  \x1b[${color}m${res.statusCode}\x1b[0m ${ms}ms  ${req.method.padEnd(6)} ${pathname}${url.search}`);
+  });
+
   // API functions
   const api = pathname.match(/^\/api\/([a-z0-9-]+)\/?$/i);
   if (api) {
@@ -52,7 +61,15 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+server.on('error', (e) => {
+  if (e.code === 'EADDRINUSE') console.error(`Port ${PORT} is already in use — another dev server is probably running. Stop it (Ctrl+C in its terminal) or run with PORT=5189.`);
+  else console.error(e);
+  process.exit(1);
+});
+
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`Dev server: http://localhost:${PORT}  (admin: /admin/)`);
   if (!process.env.MONGODB_URI) console.warn('MONGODB_URI is not set — copy .env.example to .env.local first.');
+  else console.log(`Database: ${process.env.MONGODB_URI.replace(/\/\/[^@]*@/, '//***@')} / ${process.env.MONGODB_DB || 'aiaccounting'}`);
+  console.log('Requests are logged below. Stop with Ctrl+C.\n');
 });

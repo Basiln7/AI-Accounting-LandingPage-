@@ -16,6 +16,7 @@ export default handler({
     const attempts = (await db()).collection('login_attempts');
     const key = ipHash(req);
     if ((await attempts.countDocuments({ key })) >= MAX_ATTEMPTS) {
+      console.warn('[auth] login blocked: too many failed attempts from this IP (unlock with: npm run admin -- unlock)');
       throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
     }
     const admin = typeof email === 'string' && typeof password === 'string' && password.length <= 200

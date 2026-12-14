@@ -64,6 +64,7 @@ Browser ──► Vercel (static files + 3 serverless functions in /api) ──�
 |---|---|
 | Add an admin, or change a password | `npm run admin -- add someone@example.com` |
 | List admins and their last login | `npm run admin -- list` |
+| Clear a "Too many attempts" lockout | `npm run admin -- unlock` |
 | Remove an admin | `npm run admin -- remove someone@example.com` |
 
 Passwords need 10+ characters. Changing a password or removing an admin signs that person out everywhere.

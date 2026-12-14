@@ -142,15 +142,20 @@ export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // (attackers can't discover which emails are admins by timing the response).
 let dummyHash = null;
 
-/** Returns the admin document if email + password match, else null. */
+/** Returns the admin document if email + password match, else null.
+    The reason for a failure goes to the server log only (Vercel → Logs), never to the browser. */
 export async function checkCredentials(email, password) {
-  const admin = await (await db()).collection('admins').findOne({ email: normEmail(email) });
+  const e = normEmail(email);
+  const admin = await (await db()).collection('admins').findOne({ email: e });
   if (!admin) {
     dummyHash = dummyHash || (await hashPassword(crypto.randomBytes(16).toString('hex')));
     await verifyPassword(password, dummyHash);
+    console.warn(`[auth] login failed: no admin with email "${e.slice(0, 100)}" — create one with: npm run admin -- add ${e.slice(0, 100) || 'you@example.com'}`);
     return null;
   }
-  return (await verifyPassword(password, admin.password_hash)) ? admin : null;
+  if (await verifyPassword(password, admin.password_hash)) return admin;
+  console.warn(`[auth] login failed: wrong password for ${admin.email}`);
+  return null;
 }
 
 /* ---------------- Admin session (signed, HttpOnly cookie) ---------------- */
