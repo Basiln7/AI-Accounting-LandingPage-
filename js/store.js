@@ -1,7 +1,7 @@
 /* Data layer shared by the landing page and the admin panel.
    window.Store has the same API in both modes:
      getSettings, saveSettings, addLead, listLeads, updateLead, deleteLead,
-     signIn, signOut, getSession, mode ('api' | 'demo')
+     signIn, signOut, getSession, integrations.*, mode ('api' | 'demo')
    The server re-validates everything; the checks here only give quick feedback. */
 (function () {
   const cfg = window.APP_CONFIG || {};
@@ -62,13 +62,24 @@
       return out;
     },
     async saveSettings(s) { return request('PUT', 'settings', cleanSettings(s)); },
-    async addLead(l) { return request('POST', 'leads', { ...cleanLead(l), consent: l.consent === true, company: l.company || '' }); },
+    async addLead(l) { return request('POST', 'leads', { ...cleanLead(l), consent: l.consent === true, company: l.company || '', attribution: l.attribution }); },
     async listLeads() { return request('GET', 'leads'); },
     async updateLead(id, patch) { return request('PATCH', 'leads?id=' + encodeURIComponent(id), cleanPatch(patch)); },
     async deleteLead(id) { return request('DELETE', 'leads?id=' + encodeURIComponent(id)); },
     async signIn(email, password) { return request('POST', 'auth', { email, password }); },
     async signOut() { return request('DELETE', 'auth'); },
-    async getSession() { return (await request('GET', 'auth')).session; }
+    async getSession() { return (await request('GET', 'auth')).session; },
+    // Webhook destinations for the LMS / CRM / automation tools (admin only)
+    integrations: {
+      list: () => request('GET', 'integrations'),
+      payload: (eventId) => request('GET', 'integrations?event=' + encodeURIComponent(eventId)),
+      create: (d) => request('POST', 'integrations', d),
+      update: (id, patch) => request('PATCH', 'integrations?id=' + encodeURIComponent(id), patch),
+      remove: (id) => request('DELETE', 'integrations?id=' + encodeURIComponent(id)),
+      test: (id) => request('POST', 'integrations?action=test&id=' + encodeURIComponent(id)),
+      retry: (id) => request('POST', 'integrations?action=retry' + (id ? '&id=' + encodeURIComponent(id) : '')),
+      run: () => request('POST', 'integrations?action=run')
+    }
   };
 
   /* ---------- Demo mode: localStorage (this browser only) ---------- */
@@ -94,7 +105,8 @@
       sessionStorage.setItem(LS.session, '1');
     },
     async signOut() { sessionStorage.removeItem(LS.session); },
-    async getSession() { return sessionStorage.getItem(LS.session) ? { email: 'demo admin' } : null; }
+    async getSession() { return sessionStorage.getItem(LS.session) ? { email: 'demo admin' } : null; },
+    integrations: new Proxy({}, { get: () => async () => { throw new Error('Integrations need the live backend (Vercel + MongoDB).'); } })
   };
 
   window.Store = cfg.backend === 'demo' ? demo : api;

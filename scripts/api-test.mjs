@@ -2,16 +2,21 @@
 // Usage: npm run test:api            (uses TEST_ADMIN_EMAIL / TEST_ADMIN_PASSWORD from .env.local)
 //        BASE=https://your-preview.vercel.app npm run test:api
 // Leaves a clean database: every enquiry it creates is deleted at the end.
+// Against a Vercel preview, wait 15 minutes between runs (enquiry limit + login lockout use your real IP).
 const BASE = (process.env.BASE || 'http://localhost:5188').replace(/\/$/, '');
 const EMAIL = process.env.TEST_ADMIN_EMAIL;
 const PASSWORD = process.env.TEST_ADMIN_PASSWORD;
 let cookie = '';
 let failed = 0;
+// Locally, each run acts as a different visitor (its own IP), so the 10-minute enquiry limit and the
+// login lockout from one run don't affect the next. On Vercel the real IP is used (this header is overwritten there).
+const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(BASE);
+const RUN_IP = `198.51.100.${1 + Math.floor(Math.random() * 254)}-run${Date.now()}`;
 
 const call = async (method, path, body, { headers = {}, auth = true } = {}) => {
   const res = await fetch(BASE + '/api/' + path, {
     method,
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', ...(auth && cookie ? { Cookie: cookie } : {}), ...headers },
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', ...(LOCAL ? { 'X-Forwarded-For': RUN_IP } : {}), ...(auth && cookie ? { Cookie: cookie } : {}), ...headers },
     body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body)
   });
   let data = null;
@@ -121,7 +126,7 @@ r = await call('DELETE', 'leads?id=' + mine?.id);
 check('deleted lead is gone (404 on second delete)', r.status === 404, r.status);
 
 // --- Session tied to the admin record in MongoDB (only when the test can reach the DB)
-if (process.env.MONGODB_URI && !process.env.BASE) {
+if (process.env.MONGODB_URI && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(BASE)) {
   const { db, hashPassword } = await import('../api/_lib/core.js');
   const admins = (await db()).collection('admins');
   const original = await admins.findOne({ email: EMAIL.toLowerCase() });

@@ -132,6 +132,7 @@
     showMsg('form.sending', true);
     try {
       const params = new URLSearchParams(location.search);
+      const attribution = window.Attribution ? window.Attribution.get() : undefined;
       await Store.addLead({
         name: el.name.value,
         phone: el.phone.value,
@@ -142,7 +143,8 @@
         language: el.language.value,
         message: el.message.value,
         consent: el.consent.checked,
-        source: params.get('utm_source') || document.referrer.replace(/^https?:\/\//, '').split('/')[0] || 'website'
+        source: params.get('utm_source') || document.referrer.replace(/^https?:\/\//, '').split('/')[0] || 'website',
+        attribution
       });
       form.reset();
       showMsg('form.ok', true);

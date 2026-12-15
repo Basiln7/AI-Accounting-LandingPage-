@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=DM+Sans:opsz,wght@9..40,400..800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="admin.css?v=3" />
+  <link rel="stylesheet" href="admin.css?v=6" />
 </head>
 <body>
   <!-- Demo-mode warning -->
@@ -37,6 +37,7 @@
       <nav class="tabs" role="tablist" aria-label="Admin sections">
         <button role="tab" aria-selected="true" aria-controls="panel-leads" id="tab-leads" data-tab="leads">Enquiries <span class="badge" data-new-count>0</span></button>
         <button role="tab" aria-selected="false" aria-controls="panel-settings" id="tab-settings" data-tab="settings">Site settings</button>
+        <button role="tab" aria-selected="false" aria-controls="panel-integrations" id="tab-integrations" data-tab="integrations">Integrations</button>
       </nav>
       <div class="topbar__user">
         <span data-user></span>
@@ -74,6 +75,9 @@
             <option>Not sure yet</option>
           </select>
         </label>
+        <label><span class="sr-only">Source</span>
+          <select data-filter-channel><option value="">All sources</option></select>
+        </label>
         <button class="btn btn--sm" data-refresh>↻ Refresh</button>
         <button class="btn btn--yellow btn--sm" data-export>⬇ Export CSV</button>
       </div>
@@ -81,7 +85,7 @@
       <div class="table-wrap">
         <table class="table">
           <thead>
-            <tr><th>Date</th><th>Name</th><th>Phone</th><th>Email</th><th>City</th><th>Profile</th><th>Plan</th><th>Language</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr>
+            <tr><th>Last enquiry</th><th>Name</th><th>Phone</th><th>Email</th><th>City</th><th>Profile</th><th>Plan</th><th>Source</th><th>Language</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr>
           </thead>
           <tbody data-rows></tbody>
         </table>
@@ -113,13 +117,86 @@
         </div>
       </form>
     </section>
+
+    <!-- INTEGRATIONS -->
+    <section class="panel" id="panel-integrations" role="tabpanel" aria-labelledby="tab-integrations" data-panel="integrations" hidden>
+      <div class="card int-intro">
+        <div>
+          <h2>Connect your LMS, CRM and other tools</h2>
+          <p class="muted">When something happens on the website, a signed message (a webhook) is sent to every destination below. Use it to create the student's account in your LMS when you mark them <strong>Enrolled</strong>, or to add every enquiry to your CRM as a lead. Any app works, directly or through n8n, Make, Zapier or Pabbly. Failed sends are retried automatically for about two days.</p>
+        </div>
+        <button class="btn btn--yellow" type="button" data-int-add>+ Add destination</button>
+      </div>
+
+      <h2 class="section-title">Destinations</h2>
+      <div class="dests" data-dests></div>
+      <p class="empty empty--card" data-dests-empty hidden>No destinations yet. Add the webhook URL from your LMS, CRM or automation tool to start sending data.</p>
+
+      <div class="toolbar toolbar--log">
+        <h2 class="section-title">Delivery log</h2>
+        <span class="spacer"></span>
+        <button class="btn btn--sm" type="button" data-int-refresh>↻ Refresh</button>
+        <button class="btn btn--sm" type="button" data-int-run title="Send everything that is waiting for its next retry">Send waiting now</button>
+        <button class="btn btn--yellow btn--sm" type="button" data-int-retry-all>Retry all failed</button>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Time</th><th>Event</th><th>Destination</th><th>Result</th><th>Attempts</th><th>Next retry</th><th><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody data-deliveries></tbody>
+        </table>
+        <p class="empty" data-deliveries-empty hidden>Nothing sent yet. Events appear here when an enquiry arrives or changes, or when you send a test.</p>
+      </div>
+      <p class="count">The last 100 deliveries are shown. History is kept for 90 days.</p>
+    </section>
   </div>
+
+  <!-- Add / edit destination -->
+  <dialog class="dialog" data-dest-dialog aria-labelledby="dest-title">
+    <form method="dialog" class="dialog__close-form"><button class="dialog__x" aria-label="Close">×</button></form>
+    <form data-dest-form novalidate>
+      <h2 id="dest-title" data-dest-title>Add destination</h2>
+      <p class="muted">Paste the webhook URL that your LMS, CRM or automation tool gives you.</p>
+      <label class="field"><span>Name</span><input name="name" maxlength="80" required placeholder="e.g. Zoho CRM, Moodle LMS, n8n" /></label>
+      <label class="field"><span>Webhook URL</span><input name="url" type="url" maxlength="500" required placeholder="https://…" /></label>
+      <fieldset class="events-pick">
+        <legend>Send these events</legend>
+        <div data-dest-events></div>
+      </fieldset>
+      <label class="check"><input type="checkbox" name="enabled" checked /> <span>Turned on</span></label>
+      <p class="msg msg--error" data-dest-msg role="alert"></p>
+      <div class="dialog__actions">
+        <span class="spacer"></span>
+        <button class="btn btn--yellow" type="submit" data-dest-save>Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Signing secret (shown once) -->
+  <dialog class="dialog" data-secret-dialog aria-labelledby="secret-title">
+    <h2 id="secret-title">Copy the signing secret</h2>
+    <p class="muted">Give this secret to whoever sets up the receiving side. They use it to check that each message really came from your website. <strong>It is shown only once.</strong> If it is lost, use "New secret" to make another.</p>
+    <div class="secret"><code data-secret-value></code><button class="btn btn--sm" type="button" data-secret-copy>Copy</button></div>
+    <div class="dialog__actions"><span class="spacer"></span><button class="btn btn--yellow" type="button" data-secret-done>I've saved it</button></div>
+  </dialog>
+
+  <!-- Delivery details -->
+  <dialog class="dialog dialog--wide" data-payload-dialog aria-labelledby="payload-title">
+    <form method="dialog" class="dialog__close-form"><button class="dialog__x" aria-label="Close">×</button></form>
+    <h2 id="payload-title" data-payload-title>Delivery</h2>
+    <dl class="details" data-payload-details></dl>
+    <h3 class="sub">Data sent</h3>
+    <pre class="code" data-payload-body></pre>
+  </dialog>
 
   <!-- Enquiry detail dialog -->
   <dialog class="dialog" data-dialog aria-labelledby="dlg-title">
     <form method="dialog" class="dialog__close-form"><button class="dialog__x" aria-label="Close">×</button></form>
     <h2 id="dlg-title" data-dlg-name></h2>
     <dl class="details" data-dlg-details></dl>
+    <details class="history" data-dlg-history-wrap hidden>
+      <summary>Enquiry history (<span data-dlg-history-count>0</span>)</summary>
+      <ol data-dlg-history></ol>
+    </details>
     <label class="field"><span>Status</span>
       <select data-dlg-status>
         <option value="new">New</option>
@@ -140,7 +217,7 @@
   <div class="toast" data-toast role="status" aria-live="polite"></div>
 
   <script src="../js/config.js?v=12"></script>
-  <script src="../js/store.js?v=12"></script>
-  <script src="admin.js?v=5"></script>
+  <script src="../js/store.js?v=14"></script>
+  <script src="admin.js?v=9"></script>
 </body>
 </html>

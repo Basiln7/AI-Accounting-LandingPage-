@@ -1,14 +1,73 @@
 // /api/leads
-//   POST            public  — enquiry form submission
+//   POST            public  — enquiry form submission (one lead per phone number: repeats are merged)
 //   GET             admin   — list enquiries (newest first)
 //   PATCH  ?id=...  admin   — update status / notes
 //   DELETE ?id=...  admin   — delete an enquiry
-import { handler, send, readJson, db, requireAdmin, cleanLead, cleanPatch, toObjectId, query, ipHash, HttpError } from './_lib/core.js';
+// Each change also emits an integration event (lead.created, lead.updated,
+// student.enrolled, lead.deleted) that is sent to the configured webhooks.
+import { handler, send, readJson, db, requireAdmin, cleanLead, cleanPatch, toObjectId, query, ipHash, phoneKey, HttpError } from './_lib/core.js';
+import { emit, leadPayload } from './_lib/events.js';
+import { cleanAttribution, sourceLabel } from './_lib/attribution.js';
 
 const PER_IP_LIMIT = 5;          // enquiries…
 const WINDOW_MS = 10 * 60 * 1000; // …per 10 minutes from one IP
+const HISTORY_MAX = 20;           // submissions kept per lead
+// Fields a repeat enquiry may update. Empty values never erase what we already have.
+const MERGE_FIELDS = ['name', 'email', 'city', 'profile', 'plan', 'language', 'message'];
 
-const toClient = ({ _id, ip_hash, ...rest }) => ({ id: String(_id), ...rest, created_at: rest.created_at?.toISOString?.() || rest.created_at });
+const isoDeep = (v) => (v instanceof Date ? v.toISOString() : Array.isArray(v) ? v.map(isoDeep)
+  : v && typeof v === 'object' && v.constructor === Object ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, isoDeep(x)])) : v);
+const toClient = ({ _id, ip_hash, phone_key, ...rest }) => ({
+  id: String(_id), ...isoDeep(rest),
+  submission_count: rest.submission_count || 1,
+  last_submitted_at: isoDeep(rest.last_submitted_at || rest.created_at)
+});
+
+/** Saves a new lead, or merges into the existing lead with the same phone number. */
+async function saveEnquiry(leads, lead, attribution, now) {
+  const key = phoneKey(lead.phone);
+  const last = attribution.last_touch;
+  const submission = {
+    at: now, name: lead.name, email: lead.email, plan: lead.plan, message: lead.message,
+    language: lead.language, profile: lead.profile, city: lead.city, page: attribution.page, attribution: last
+  };
+
+  for (let tryNo = 0; tryNo < 3; tryNo++) {
+    // 1. New person? Insert. The unique phone_key index rejects it if this number already exists.
+    const doc = {
+      ...lead, phone_key: key, status: 'new', notes: '',
+      source: sourceLabel(last), channel: last.channel,
+      attribution: { first_touch: attribution.first_touch, last_touch: last },
+      submissions: [submission], submission_count: 1,
+      created_at: now, last_submitted_at: now
+    };
+    try {
+      const { insertedId } = await leads.insertOne(doc);
+      return { created: true, after: { ...doc, _id: insertedId } };
+    } catch (e) {
+      if (e.code !== 11000) throw e;
+    }
+
+    // 2. Known person: update in one atomic step and keep their history.
+    const set = { last_submitted_at: now, updated_at: now, source: sourceLabel(last), channel: last.channel, 'attribution.last_touch': last };
+    for (const k of MERGE_FIELDS) if (lead[k]) set[k] = lead[k];
+    const before = await leads.findOneAndUpdate(
+      { phone_key: key },
+      { $set: set, $inc: { submission_count: 1 }, $push: { submissions: { $each: [submission], $slice: -HISTORY_MAX } } },
+      { returnDocument: 'before' }
+    );
+    if (!before) continue; // deleted between the two steps: try inserting again
+
+    const extra = {};
+    if (!before.attribution || !before.attribution.first_touch) extra['attribution.first_touch'] = attribution.first_touch;
+    // Someone marked "not interested" who comes back is a new opportunity again
+    if (before.status === 'not_interested') extra.status = 'new';
+    if (Object.keys(extra).length) await leads.updateOne({ _id: before._id }, { $set: extra });
+    const after = await leads.findOne({ _id: before._id });
+    return { created: false, before, after };
+  }
+  throw new HttpError(503, 'Please try again.');
+}
 
 export default handler({
   async POST(req, res) {
@@ -17,12 +76,27 @@ export default handler({
     if (String(body.company || '').trim()) return send(res, 201, { ok: true });
 
     const lead = cleanLead(body);
-    const leads = (await db()).collection('leads');
-    const ip_hash = ipHash(req);
-    const recent = await leads.countDocuments({ ip_hash, created_at: { $gt: new Date(Date.now() - WINDOW_MS) } });
+    const attribution = cleanAttribution(body.attribution);
+    const d = await db();
+    const hits = d.collection('form_hits');
+    const key = ipHash(req);
+    const now = new Date();
+    const recent = await hits.countDocuments({ key, at: { $gt: new Date(now.getTime() - WINDOW_MS) } });
     if (recent >= PER_IP_LIMIT) throw new HttpError(429, 'Too many enquiries. Please call or WhatsApp us instead.');
+    await hits.insertOne({ key, at: now });
 
-    await leads.insertOne({ ...lead, status: 'new', notes: '', ip_hash, created_at: new Date() });
+    const r = await saveEnquiry(d.collection('leads'), lead, attribution, now);
+    if (r.created) {
+      await emit('lead.created', { lead: leadPayload(r.after) });
+    } else {
+      const changes = {
+        resubmitted: { count: r.after.submission_count, channel: attribution.last_touch.channel },
+        fields: MERGE_FIELDS.filter((k) => lead[k] && lead[k] !== (r.before[k] || ''))
+      };
+      if (r.before.status !== r.after.status) changes.status = { from: r.before.status, to: r.after.status };
+      await emit('lead.updated', { lead: leadPayload(r.after), changes, changed_by: 'website' });
+    }
+    // Same answer either way, so nobody can use the form to find out whether a number is already registered.
     send(res, 201, { ok: true });
   },
 
@@ -30,26 +104,42 @@ export default handler({
     await requireAdmin(req);
     const rows = await (await db()).collection('leads')
       .find({}, { projection: { ip_hash: 0 } })
-      .sort({ created_at: -1 })
+      .sort({ last_submitted_at: -1, created_at: -1 })
       .limit(5000)
       .toArray();
     send(res, 200, rows.map(toClient));
   },
 
   async PATCH(req, res) {
-    await requireAdmin(req);
+    const admin = await requireAdmin(req);
     const _id = toObjectId(query(req).get('id'));
     const patch = cleanPatch(await readJson(req));
-    const r = await (await db()).collection('leads').updateOne({ _id }, { $set: { ...patch, updated_at: new Date() } });
-    if (!r.matchedCount) throw new HttpError(404, 'Enquiry not found.');
+    const before = await (await db()).collection('leads').findOneAndUpdate(
+      { _id }, { $set: { ...patch, updated_at: new Date() } }, { returnDocument: 'before' });
+    if (!before) throw new HttpError(404, 'Enquiry not found.');
+
+    const after = { ...before, ...patch, updated_at: new Date() };
+    const changes = {};
+    if (patch.status !== undefined && patch.status !== before.status) changes.status = { from: before.status, to: patch.status };
+    if (patch.notes !== undefined && patch.notes !== (before.notes || '')) changes.notes = true;
+    if (Object.keys(changes).length) {
+      const lead = leadPayload(after);
+      await emit('lead.updated', { lead, changes, changed_by: admin.email });
+      // Marking someone Enrolled is the signal for the LMS to create their account.
+      if (changes.status && changes.status.to === 'enrolled') {
+        await emit('student.enrolled', { lead, plan: lead.plan, enrolled_via: 'admin', changed_by: admin.email });
+      }
+    }
     send(res, 200, { ok: true });
   },
 
   async DELETE(req, res) {
-    await requireAdmin(req);
+    const admin = await requireAdmin(req);
     const _id = toObjectId(query(req).get('id'));
-    const r = await (await db()).collection('leads').deleteOne({ _id });
-    if (!r.deletedCount) throw new HttpError(404, 'Enquiry not found.');
+    const gone = await (await db()).collection('leads').findOneAndDelete({ _id });
+    if (!gone) throw new HttpError(404, 'Enquiry not found.');
+    // Only identifiers: enough for a CRM to find and erase its copy.
+    await emit('lead.deleted', { lead: { id: String(gone._id), email: gone.email || '', phone: gone.phone || '', phone_e164: leadPayload(gone).phone_e164 }, changed_by: admin.email });
     send(res, 200, { ok: true });
   }
 });

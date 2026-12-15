@@ -1,0 +1,287 @@
+// Integration layer: domain events → outbox → signed webhooks.
+//
+// Something happens (an enquiry arrives, a student is marked enrolled) → emit() stores
+// an event in the "events" collection and one "deliveries" job per destination that
+// subscribed to it. Delivery happens right after the response (waitUntil), and failed
+// jobs are retried with backoff by the cron endpoint (/api/dispatch), the admin panel,
+// or the next event. Because the job lives in MongoDB, nothing is lost if a function
+// times out or a destination is down.
+//
+// Requests follow the Standard Webhooks spec (https://www.standardwebhooks.com):
+// headers webhook-id / webhook-timestamp / webhook-signature ("v1,<base64 HMAC-SHA256>"
+// over "id.timestamp.body"), so receivers can use any Standard Webhooks library.
+import crypto from 'node:crypto';
+import dns from 'node:dns/promises';
+import net from 'node:net';
+import { waitUntil } from '@vercel/functions';
+import { db, config, HttpError, ObjectId, phoneE164 } from './core.js';
+import { touchPayload } from './attribution.js';
+
+export { phoneE164 };
+
+/* ---------------- Event catalogue ---------------- */
+export const EVENT_TYPES = {
+  'lead.created': 'Someone sent the enquiry form',
+  'lead.updated': 'An enquiry’s status or notes changed in the admin panel',
+  'student.enrolled': 'An enquiry was marked Enrolled (create the LMS account)',
+  'lead.deleted': 'An enquiry was deleted (remove it from the CRM)'
+};
+// "test.ping" is only sent by the admin panel's "Send test" button.
+
+export const EVENT_VERSION = 1;
+const RETRY_MINUTES = [1, 5, 30, 120, 360, 720, 1440]; // then give up: 8 attempts over ~1.9 days
+export const MAX_ATTEMPTS = RETRY_MINUTES.length + 1;
+const TIMEOUT_MS = 8000;
+const MAX_DESTINATIONS = 20;
+
+/* ---------------- Payload helpers ---------------- */
+const iso = (d) => (d instanceof Date ? d.toISOString() : d || null);
+
+/** The lead as other systems see it: no internal fields, plus helpers an LMS/CRM usually needs. */
+export function leadPayload(doc) {
+  const name = String(doc.name || '').trim();
+  const sp = name.lastIndexOf(' ');
+  return {
+    id: String(doc._id),
+    name,
+    first_name: sp > 0 ? name.slice(0, sp) : name,
+    last_name: sp > 0 ? name.slice(sp + 1) : '',
+    phone: doc.phone || '',
+    phone_e164: phoneE164(doc.phone),
+    email: doc.email || '',
+    city: doc.city || '',
+    profile: doc.profile || '',
+    plan: doc.plan || '',
+    language: doc.language || '',
+    message: doc.message || '',
+    source: doc.source || '',
+    status: doc.status || 'new',
+    notes: doc.notes || '',
+    // De-duplication: how many times this person sent the form, and when last
+    submission_count: doc.submission_count || 1,
+    last_submitted_at: iso(doc.last_submitted_at || doc.created_at),
+    // Marketing attribution (see api/_lib/attribution.js and docs/INTEGRATIONS.md)
+    channel: doc.channel || 'Unknown',
+    attribution: {
+      first_touch: touchPayload(doc.attribution && doc.attribution.first_touch),
+      last_touch: touchPayload(doc.attribution && doc.attribution.last_touch)
+    },
+    created_at: iso(doc.created_at),
+    updated_at: iso(doc.updated_at)
+  };
+}
+
+/* ---------------- Secrets (encrypted at rest with a key derived from SESSION_SECRET) ---------------- */
+const encKey = () => {
+  const { secret } = config();
+  if (secret.length < 32) throw new HttpError(500, 'Server is not configured (SESSION_SECRET must be 32+ characters).');
+  return crypto.createHmac('sha256', secret).update('webhook-secrets-v1').digest();
+};
+export function newSecret() { return 'whsec_' + crypto.randomBytes(24).toString('base64'); }
+export function encryptSecret(plain) {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', encKey(), iv);
+  const ct = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
+  return ['v1', iv.toString('base64'), c.getAuthTag().toString('base64'), ct.toString('base64')].join(':');
+}
+function decryptSecret(stored) {
+  const [v, iv, tag, ct] = String(stored || '').split(':');
+  if (v !== 'v1') throw new Error('unknown secret format');
+  const d = crypto.createDecipheriv('aes-256-gcm', encKey(), Buffer.from(iv, 'base64'));
+  d.setAuthTag(Buffer.from(tag, 'base64'));
+  return Buffer.concat([d.update(Buffer.from(ct, 'base64')), d.final()]).toString('utf8');
+}
+export const secretHint = (plain) => 'whsec_…' + plain.slice(-4);
+
+/** Standard Webhooks signature. */
+export function sign(secret, id, timestamp, body) {
+  const key = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');
+  return 'v1,' + crypto.createHmac('sha256', key).update(`${id}.${timestamp}.${body}`).digest('base64');
+}
+
+/* ---------------- Destination URL safety (no requests into private networks) ---------------- */
+const allowPrivate = () => process.env.ALLOW_PRIVATE_WEBHOOKS === '1' && !process.env.VERCEL;
+
+function isPrivateIp(ip) {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split('.').map(Number);
+    return a === 0 || a === 10 || a === 127 || a >= 224 ||
+      (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
+      (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19));
+  }
+  const v6 = ip.toLowerCase();
+  if (v6.startsWith('::ffff:')) return isPrivateIp(v6.slice(7));
+  return v6 === '::' || v6 === '::1' || /^f[cd]/.test(v6) || /^fe[89ab]/.test(v6) || v6.startsWith('ff');
+}
+
+/** Throws HttpError(400) unless the URL is a public https:// address. */
+export async function assertSafeUrl(raw) {
+  let u;
+  try { u = new URL(String(raw || '').trim()); } catch (e) { throw new HttpError(400, 'Enter a full URL, e.g. https://example.com/webhook'); }
+  const dev = allowPrivate();
+  if (u.protocol !== 'https:' && !(dev && u.protocol === 'http:')) throw new HttpError(400, 'Webhook URL must start with https://');
+  if (u.username || u.password) throw new HttpError(400, 'Don’t put a username or password in the URL. Verify the webhook signature instead.');
+  if (dev) return u;
+  let addrs;
+  try { addrs = await dns.lookup(u.hostname, { all: true }); } catch (e) { throw new HttpError(400, `Can’t find the server "${u.hostname}". Check the URL.`); }
+  if (!addrs.length || addrs.some((a) => isPrivateIp(a.address))) throw new HttpError(400, 'Webhook URL must point to a public server, not a private or local address.');
+  return u;
+}
+
+/* ---------------- Emit ---------------- */
+/**
+ * Records an event and queues a delivery for every enabled destination subscribed to it.
+ * Never throws: the business action (saving the enquiry) has already succeeded.
+ */
+export async function emit(type, data, { destinationId } = {}) {
+  try {
+    const d = await db();
+    const event = { _id: 'evt_' + crypto.randomBytes(12).toString('hex'), type, version: EVENT_VERSION, data, created_at: new Date() };
+    await d.collection('events').insertOne(event);
+    const filter = destinationId ? { _id: destinationId } : { enabled: true, events: type };
+    const dests = await d.collection('destinations').find(filter, { projection: { _id: 1 } }).toArray();
+    if (!dests.length) return { event, deliveryIds: [] };
+    const now = new Date();
+    const r = await d.collection('deliveries').insertMany(dests.map((x) => ({
+      event_id: event._id, event_type: type, destination_id: x._id,
+      status: 'pending', attempts: 0, next_at: now, created_at: now
+    })));
+    const deliveryIds = Object.values(r.insertedIds);
+    if (!destinationId) kick(deliveryIds);
+    return { event, deliveryIds };
+  } catch (e) {
+    console.error(`[events] could not record ${type}:`, e);
+    return { event: null, deliveryIds: [] };
+  }
+}
+
+/** Sends the new deliveries in the background, then any older ones that are due. */
+function kick(ids) {
+  const work = deliverDue({ only: ids, limit: ids.length })
+    .then(() => deliverDue({ limit: 5, deadlineMs: 10000 }))
+    .catch((e) => console.error('[events] background delivery failed:', e));
+  try { waitUntil(work); } catch (e) { /* outside Vercel the promise simply runs on */ }
+}
+
+/* ---------------- Deliver ---------------- */
+/** Processes due deliveries until `limit` or the time budget is used. Returns counts. */
+export async function deliverDue({ only, limit = 25, deadlineMs = 25000 } = {}) {
+  const d = await db();
+  const col = d.collection('deliveries');
+  const stop = Date.now() + deadlineMs;
+  // Jobs whose worker died mid-send go back in the queue
+  await col.updateMany({ status: 'sending', locked_until: { $lt: new Date() } }, { $set: { status: 'pending' }, $unset: { locked_until: '' } });
+  const out = { processed: 0, delivered: 0, failed: 0, retrying: 0 };
+  while (out.processed < limit && Date.now() < stop) {
+    const now = new Date();
+    const job = await col.findOneAndUpdate(
+      { status: 'pending', next_at: { $lte: now }, ...(only ? { _id: { $in: only } } : {}) },
+      { $set: { status: 'sending', locked_until: new Date(now.getTime() + 60000) } },
+      { sort: { next_at: 1 }, returnDocument: 'after' }
+    );
+    if (!job) break;
+    const result = await attempt(d, job);
+    out.processed++;
+    out[result]++;
+  }
+  return out;
+}
+
+const NET_ERRORS = {
+  ECONNREFUSED: 'Connection refused (ECONNREFUSED) — the receiving server is down or the URL is wrong.',
+  ENOTFOUND: 'Server not found (ENOTFOUND) — check the URL.',
+  EAI_AGAIN: 'Could not look up the server (EAI_AGAIN) — temporary DNS problem.',
+  ECONNRESET: 'Connection dropped (ECONNRESET) by the receiving server.',
+  ETIMEDOUT: 'Connection timed out (ETIMEDOUT).',
+  CERT_HAS_EXPIRED: 'The receiving server’s HTTPS certificate has expired.',
+  DEPTH_ZERO_SELF_SIGNED_CERT: 'The receiving server uses a self-signed HTTPS certificate.',
+  ERR_TLS_CERT_ALTNAME_INVALID: 'The HTTPS certificate does not match the URL’s domain.'
+};
+const netError = (code) => (code ? NET_ERRORS[code] || code : '');
+
+async function attempt(d, job) {
+  const col = d.collection('deliveries');
+  const finish = async (set, result) => {
+    await col.updateOne({ _id: job._id }, { $set: set, $unset: { locked_until: '' } });
+    return result;
+  };
+  const [dest, event] = await Promise.all([
+    d.collection('destinations').findOne({ _id: job.destination_id }),
+    d.collection('events').findOne({ _id: job.event_id })
+  ]);
+  if (!dest || !event) return finish({ status: 'failed', last_error: dest ? 'Event no longer exists.' : 'Destination was deleted.' }, 'failed');
+  if (!dest.enabled && job.event_type !== 'test.ping') return finish({ status: 'failed', last_error: 'Destination is turned off.' }, 'failed');
+
+  const attempts = (job.attempts || 0) + 1;
+  const started = Date.now();
+  let status = 0, error = '', snippet = '';
+  try {
+    await assertSafeUrl(dest.url);
+    const secret = decryptSecret(dest.secret_enc);
+    const ts = Math.floor(Date.now() / 1000);
+    const body = JSON.stringify({ id: event._id, type: event.type, version: event.version || EVENT_VERSION, timestamp: event.created_at.toISOString(), data: event.data });
+    const res = await fetch(dest.url, {
+      method: 'POST',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: {
+        'content-type': 'application/json',
+        'user-agent': 'TheAiAccounting-Webhooks/1.0',
+        'webhook-id': event._id,
+        'webhook-timestamp': String(ts),
+        'webhook-signature': sign(secret, event._id, ts, body)
+      },
+      body
+    });
+    status = res.status;
+    snippet = (await res.text().catch(() => '')).slice(0, 300);
+    if (status < 200 || status >= 300) error = status >= 300 && status < 400 ? `Redirect (${status}) — use the final URL.` : `HTTP ${status}`;
+  } catch (e) {
+    error = e instanceof HttpError ? e.message
+      : e.name === 'TimeoutError' ? `No response within ${TIMEOUT_MS / 1000}s`
+      : /unknown secret|unsupported state|auth/i.test(e.message) ? 'Signing secret can’t be read (was SESSION_SECRET changed?). Rotate the secret.'
+      : netError((e.cause && e.cause.code) || e.code) || e.message || 'Network error';
+  }
+
+  const base = { attempts, last_attempt_at: new Date(), last_status: status, last_error: error, response_snippet: snippet, duration_ms: Date.now() - started };
+  if (!error) {
+    await d.collection('destinations').updateOne({ _id: dest._id }, { $set: { last_success_at: new Date(), consecutive_failures: 0 } });
+    return finish({ ...base, status: 'delivered', delivered_at: new Date() }, 'delivered');
+  }
+  await d.collection('destinations').updateOne({ _id: dest._id }, { $set: { last_failure_at: new Date(), last_error: error }, $inc: { consecutive_failures: 1 } });
+  if (attempts >= MAX_ATTEMPTS || job.event_type === 'test.ping') return finish({ ...base, status: 'failed' }, 'failed');
+  const jitter = 0.8 + Math.random() * 0.4; // spread retries so they don't all fire at once
+  const next = new Date(Date.now() + RETRY_MINUTES[attempts - 1] * 60000 * jitter);
+  return finish({ ...base, status: 'pending', next_at: next }, 'retrying');
+}
+
+/* ---------------- Admin helpers ---------------- */
+export function cleanDestination(body, { partial = false } = {}) {
+  const out = {};
+  if (!partial || body.name !== undefined) {
+    const name = String(body.name || '').replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 80);
+    if (!name) throw new HttpError(400, 'Give the destination a name, e.g. "Zoho CRM" or "LMS".');
+    out.name = name;
+  }
+  if (!partial || body.url !== undefined) {
+    const url = String(body.url || '').trim();
+    if (!url || url.length > 500) throw new HttpError(400, 'Enter the webhook URL (up to 500 characters).');
+    out.url = url;
+  }
+  if (!partial || body.events !== undefined) {
+    if (!Array.isArray(body.events) || !body.events.length) throw new HttpError(400, 'Choose at least one event to send.');
+    const events = [...new Set(body.events)];
+    const bad = events.find((e) => typeof e !== 'string' || !EVENT_TYPES[e]);
+    if (bad !== undefined) throw new HttpError(400, `Unknown event: ${String(bad).slice(0, 40)}`);
+    out.events = events;
+  }
+  if (body.enabled !== undefined) {
+    if (typeof body.enabled !== 'boolean') throw new HttpError(400, 'enabled must be true or false.');
+    out.enabled = body.enabled;
+  }
+  return out;
+}
+
+export async function countDestinations(d) { return d.collection('destinations').countDocuments(); }
+export { MAX_DESTINATIONS, ObjectId };
