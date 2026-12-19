@@ -10,7 +10,7 @@ The website doesn't talk to each tool in its own special way. It announces **eve
  admin: delete ────────────────►  "lead.deleted"         │      ──►  signed POST ──►  n8n / Make / Zapier → anything else
                                                           │
                        failed? retried at 1 min, 5 min, 30 min, 2 h, 6 h, 12 h, 24 h
-                       (cron + next event + "Retry" button)
+                       (any page view or admin visit, next event, daily cron, "Retry" button)
 ```
 
 ## Why it is built this way
@@ -21,7 +21,8 @@ The website doesn't talk to each tool in its own special way. It announces **eve
 | **Outbox in MongoDB** | The event is saved before anything is sent. If a destination is down or a function times out, nothing is lost: the delivery job waits in the database and is retried. |
 | **[Standard Webhooks](https://www.standardwebhooks.com) signatures** | An open spec used by many platforms. Receivers can verify messages with ready-made libraries in Node, Python, PHP, Go, Java and others, instead of custom code. |
 | **Retries with backoff and jitter** | Short outages fix themselves. About two days of retries cover a weekend outage, and the jitter spreads retries so a recovering server isn't flooded. |
-| **Same event id on every retry** | Receivers can safely ignore duplicates, so a student never gets two LMS accounts. |
+| **Same event id on every retry** | Receivers can safely ignore duplicates. |
+| **One account per student** | If a student is marked Enrolled twice (e.g. set back to Contacted by mistake, then Enrolled again), a second `student.enrolled` with a *new* event id is sent. The LMS should look the student up by `data.lead.id` (or email) before creating an account. In n8n/Make/Zapier, use a "find or create user" step. |
 | **Runs on Vercel + MongoDB you already have** | No queue service to pay for. If volume ever needs it, the delivery engine (`api/_lib/events.js`) can move to a managed queue (e.g. Upstash QStash, Inngest) without touching the code that emits events. |
 
 ## Events
@@ -166,7 +167,7 @@ Send `lead.created` to an automation tool and post to WhatsApp, Slack, Telegram 
 | `CRON_SECRET` | Vercel | Lets Vercel Cron call `/api/dispatch` to retry due deliveries. |
 | `ALLOW_PRIVATE_WEBHOOKS=1` | `.env.local` only | Allows `http://localhost` destinations for local testing. It is ignored on Vercel, where destinations must be public `https://` URLs. |
 
-The retry schedule in `vercel.json` is daily (`0 3 * * *`), the most frequent Vercel Hobby allows. Failed deliveries are also retried whenever a new event is sent and by the admin buttons. On Vercel Pro, use `*/5 * * * *`. Alternatively, a free external cron service (e.g. cron-job.org) can call `GET https://<site>/api/dispatch` every 5 minutes with the header `Authorization: Bearer <CRON_SECRET>`.
+The retry schedule in `vercel.json` is daily (`0 3 * * *`), the most frequent Vercel Hobby allows. Due retries are also sent whenever someone opens the website or the admin panel (at most once a minute), whenever a new event is sent, and by the admin buttons, so on a site with visitors a retry goes out within minutes of its due time. On a very quiet site, a retry can wait until the next visit or until 3 am. On Vercel Pro, use `*/5 * * * *`. Alternatively, a free external cron service (e.g. cron-job.org) can call `GET https://<site>/api/dispatch` every 5 minutes with the header `Authorization: Bearer <CRON_SECRET>`.
 
 ## Building on it later
 
@@ -182,5 +183,5 @@ The parts below aren't built yet. The event layer is designed so each one plugs 
 
 ## Testing
 
-- `npm run test:integrations` runs 73 checks against a local test server: signatures against the official test vector, every event, retries, timeouts, redirects, secret rotation, the SSRF block, 20 parallel enquiries, and Malayalam, emoji and malformed input. See the README for how to run it.
+- `npm run test:integrations` runs 87 checks against a local test server: signatures against the official test vector, every event, retries, timeouts, redirects, secret rotation, the SSRF block, 20 parallel enquiries, and Malayalam, emoji and malformed input. See the README for how to run it.
 - `npm run webhook:receiver` is a working receiver to watch events arrive locally, and a reference implementation for the other side.

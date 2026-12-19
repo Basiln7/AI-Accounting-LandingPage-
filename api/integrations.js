@@ -9,7 +9,7 @@
 //   DELETE ?id=…                      remove a destination (its pending deliveries are cancelled)
 import { handler, send, readJson, db, requireAdmin, toObjectId, query, HttpError } from './_lib/core.js';
 import {
-  EVENT_TYPES, MAX_ATTEMPTS, MAX_DESTINATIONS, emit, deliverDue, assertSafeUrl, cleanDestination,
+  EVENT_TYPES, MAX_ATTEMPTS, MAX_DESTINATIONS, emit, deliverDue, kickDue, assertSafeUrl, cleanDestination,
   newSecret, encryptSecret, secretHint
 } from './_lib/events.js';
 
@@ -60,6 +60,7 @@ async function overview(d) {
 export default handler({
   async GET(req, res) {
     await requireAdmin(req);
+    kickDue();
     const d = await db();
     const eventId = query(req).get('event');
     if (eventId) {

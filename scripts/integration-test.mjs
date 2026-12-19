@@ -437,6 +437,18 @@ await test('Coming back from another campaign: latest source changes, first sour
   const e = await waitFor(() => rxOf('lead.updated', (x) => x.data.lead.id === l.id && x.data.changes.resubmitted).at(-1), 6000, 'update');
   assert.equal(e.data.changes.resubmitted.channel, 'WhatsApp / Messaging');
 });
+await test('Coming back with no known source (other phone, typed address) keeps the ad credit', async () => {
+  const m = mobile();
+  const ad = { first_touch: touch({ utm_source: 'instagram', utm_medium: 'paid_social', utm_campaign: 'keep_me' }), last_touch: touch({ utm_source: 'instagram', utm_medium: 'paid_social', utm_campaign: 'keep_me' }) };
+  await call('POST', 'leads', enquiry({ name: 'Keep ' + m, phone: m, attribution: ad }), { auth: false, ip: freshIp() });
+  await call('POST', 'leads', enquiry({ name: 'Keep ' + m, phone: m }), { auth: false, ip: freshIp() });                       // no tracking at all
+  await call('POST', 'leads', enquiry({ name: 'Keep ' + m, phone: m, attribution: { first_touch: touch({}), last_touch: touch({}) } }), { auth: false, ip: freshIp() }); // direct visit
+  const l = (await call('GET', 'leads')).json.find((x) => x.name === 'Keep ' + m);
+  assert.equal(l.submission_count, 3);
+  assert.equal(l.channel, 'Paid Social');
+  assert.equal(l.attribution.last_touch.utm_campaign, 'keep_me');
+  assert.equal(l.attribution.first_touch.utm_campaign, 'keep_me');
+});
 await test('Garbage tracking data never loses the enquiry', async () => {
   for (const junk of ['x', 7, [1], { first_touch: { $where: 'sleep(1000)' }, last_touch: { utm_source: { $ne: 1 } } }, { last_touch: { referrer: 'data:text/html,hi', at: 'yesterday' } }]) {
     const m = mobile();

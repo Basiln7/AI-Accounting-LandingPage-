@@ -98,7 +98,7 @@ npm run dev                  # http://localhost:5188  and  /admin/
 npm run test:api             # 39 end-to-end API checks (cleans up after itself)
 ```
 
-**Integration tests** (86 checks: duplicate merging (including 15 simultaneous forms), ad tracking, signatures, retries, failures, security, 20 parallel enquiries, Malayalam/emoji/odd input). Run them against a second dev server that uses a throwaway database:
+**Integration tests** (87 checks: duplicate merging (including 15 simultaneous forms), ad tracking, signatures, retries, failures, security, 20 parallel enquiries, Malayalam/emoji/odd input). Run them against a second dev server that uses a throwaway database:
 ```powershell
 # terminal 1
 $env:PORT="5199"; $env:MONGODB_DB="aiaccounting_test"; npm run dev

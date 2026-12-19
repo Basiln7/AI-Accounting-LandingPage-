@@ -6,7 +6,7 @@
 // Each change also emits an integration event (lead.created, lead.updated,
 // student.enrolled, lead.deleted) that is sent to the configured webhooks.
 import { handler, send, readJson, db, requireAdmin, cleanLead, cleanPatch, toObjectId, query, ipHash, phoneKey, HttpError } from './_lib/core.js';
-import { emit, leadPayload } from './_lib/events.js';
+import { emit, leadPayload, kickDue } from './_lib/events.js';
 import { cleanAttribution, sourceLabel } from './_lib/attribution.js';
 
 const PER_IP_LIMIT = 5;          // enquiries…
@@ -24,6 +24,8 @@ const toClient = ({ _id, ip_hash, phone_key, ...rest }) => ({
 });
 
 /** Saves a new lead, or merges into the existing lead with the same phone number. */
+const WEAK_CHANNELS = new Set(['Direct', 'Unknown']);
+
 async function saveEnquiry(leads, lead, attribution, now) {
   const key = phoneKey(lead.phone);
   const last = attribution.last_touch;
@@ -49,7 +51,11 @@ async function saveEnquiry(leads, lead, attribution, now) {
     }
 
     // 2. Known person: update in one atomic step and keep their history.
-    const set = { last_submitted_at: now, updated_at: now, source: sourceLabel(last), channel: last.channel, 'attribution.last_touch': last };
+    // A repeat visit with no known source (typed the address, another phone or browser) must not
+    // erase the ad or link that brought them earlier: "last non-direct touch", as GA4 does.
+    const weak = WEAK_CHANNELS.has(last.channel);
+    const set = { last_submitted_at: now, updated_at: now };
+    if (!weak) Object.assign(set, { source: sourceLabel(last), channel: last.channel, 'attribution.last_touch': last });
     for (const k of MERGE_FIELDS) if (lead[k]) set[k] = lead[k];
     const before = await leads.findOneAndUpdate(
       { phone_key: key },
@@ -60,6 +66,7 @@ async function saveEnquiry(leads, lead, attribution, now) {
 
     const extra = {};
     if (!before.attribution || !before.attribution.first_touch) extra['attribution.first_touch'] = attribution.first_touch;
+    if (weak && !(before.attribution && before.attribution.last_touch)) Object.assign(extra, { source: sourceLabel(last), channel: last.channel, 'attribution.last_touch': last });
     // Someone marked "not interested" who comes back is a new opportunity again
     if (before.status === 'not_interested') extra.status = 'new';
     if (Object.keys(extra).length) await leads.updateOne({ _id: before._id }, { $set: extra });
@@ -102,6 +109,7 @@ export default handler({
 
   async GET(req, res) {
     await requireAdmin(req);
+    kickDue();
     const rows = await (await db()).collection('leads')
       .find({}, { projection: { ip_hash: 0 } })
       .sort({ last_submitted_at: -1, created_at: -1 })

@@ -164,6 +164,25 @@ function kick(ids) {
   try { waitUntil(work); } catch (e) { /* outside Vercel the promise simply runs on */ }
 }
 
+/**
+ * Sends retries that are due, in the background, piggy-backing on ordinary traffic (a page view, the
+ * admin panel). Without it, on Vercel Hobby a failed send would wait for the once-a-day cron.
+ * At most once a minute per server instance, and only a cheap indexed lookup when nothing is due.
+ */
+let lastKick = 0;
+export function kickDue() {
+  const now = Date.now();
+  if (now - lastKick < 60000) return;
+  lastKick = now;
+  const work = (async () => {
+    const d = await db();
+    const due = await d.collection('deliveries').findOne(
+      { status: { $in: ['pending', 'sending'] }, next_at: { $lte: new Date() } }, { projection: { _id: 1 } });
+    if (due) await deliverDue({ limit: 10, deadlineMs: 8000 });
+  })().catch((e) => console.error('[events] background retry failed:', e));
+  try { waitUntil(work); } catch (e) { /* outside Vercel the promise simply runs on */ }
+}
+
 /* ---------------- Deliver ---------------- */
 /** Processes due deliveries until `limit` or the time budget is used. Returns counts. */
 export async function deliverDue({ only, limit = 25, deadlineMs = 25000 } = {}) {

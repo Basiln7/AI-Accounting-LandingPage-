@@ -7,7 +7,7 @@ Every enquiry records **where the person came from**, at two moments:
 | | Meaning | Kept |
 |---|---|---|
 | **First came from** (`first_touch`) | The visit that first brought them to the site | 90 days in their browser, then forever on the lead |
-| **Latest source** (`last_touch`) | The most recent visit that came from an ad, a post or another website. A later *direct* visit (typed address, bookmark) does **not** replace it. | Updated each time they come back through a campaign |
+| **Latest source** (`last_touch`) | The most recent visit that came from an ad, a post or another website. A later *direct* visit (typed address, bookmark) or a form sent from another phone or browser does **not** replace it. | Updated each time they come back through a campaign |
 
 For each visit it keeps:
 - the UTM tags (`utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`, `utm_id`);
