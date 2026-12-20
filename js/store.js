@@ -1,7 +1,7 @@
 /* Data layer shared by the landing page and the admin panel.
-   window.Store has the same API in both modes:
+   window.Store:
      getSettings, saveSettings, addLead, listLeads, updateLead, deleteLead,
-     signIn, signOut, getSession, integrations.*, mode ('api' | 'demo')
+     signIn, signOut, getSession, integrations.*
    The server re-validates everything; the checks here only give quick feedback. */
 (function () {
   const cfg = window.APP_CONFIG || {};
@@ -28,14 +28,14 @@
     return r;
   };
 
-  /* ---------- Live mode: Vercel functions + MongoDB ---------- */
-  const request = async (method, path, body) => {
+  /* ---------- Vercel functions + MongoDB ---------- */
+  const request = async (method, path, body, extraHeaders) => {
     let res;
     try {
       res = await fetch('/api/' + path, {
         method,
         credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', ...(extraHeaders || {}) },
         body: body === undefined ? undefined : JSON.stringify(body)
       });
     } catch (e) {
@@ -66,7 +66,8 @@
     async listLeads() { return request('GET', 'leads'); },
     async updateLead(id, patch) { return request('PATCH', 'leads?id=' + encodeURIComponent(id), cleanPatch(patch)); },
     async deleteLead(id) { return request('DELETE', 'leads?id=' + encodeURIComponent(id)); },
-    async signIn(email, password) { return request('POST', 'auth', { email, password }); },
+    // The login API only answers the panel at its secret address (first part of this page's path).
+    async signIn(email, password, code) { return request('POST', 'auth', { email, password, code: code || '' }, { 'X-Admin-Path': location.pathname.split('/')[1] || '' }); },
     async signOut() { return request('DELETE', 'auth'); },
     async getSession() { return (await request('GET', 'auth')).session; },
     // Webhook destinations for the LMS / CRM / automation tools (admin only)
@@ -82,34 +83,7 @@
     }
   };
 
-  /* ---------- Demo mode: localStorage (this browser only) ---------- */
-  const LS = { settings: 'aia_settings', leads: 'aia_leads', session: 'aia_demo_session' };
-  const read = (k, f) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? f : v; } catch (e) { return f; } };
-  const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
-  const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
-
-  const demo = {
-    mode: 'demo',
-    async getSettings() { return { ...DEFAULTS, ...read(LS.settings, {}) }; },
-    async saveSettings(s) { write(LS.settings, cleanSettings(s)); },
-    async addLead(l) {
-      const leads = read(LS.leads, []);
-      leads.unshift({ id: uid(), created_at: new Date().toISOString(), status: 'new', notes: '', ...cleanLead(l) });
-      write(LS.leads, leads);
-    },
-    async listLeads() { return read(LS.leads, []); },
-    async updateLead(id, patch) { const p = cleanPatch(patch); write(LS.leads, read(LS.leads, []).map((l) => (l.id === id ? { ...l, ...p } : l))); },
-    async deleteLead(id) { write(LS.leads, read(LS.leads, []).filter((l) => l.id !== id)); },
-    async signIn(_email, password) {
-      if (password !== cfg.demoAdminPassword) throw new Error('Wrong password.');
-      sessionStorage.setItem(LS.session, '1');
-    },
-    async signOut() { sessionStorage.removeItem(LS.session); },
-    async getSession() { return sessionStorage.getItem(LS.session) ? { email: 'demo admin' } : null; },
-    integrations: new Proxy({}, { get: () => async () => { throw new Error('Integrations need the live backend (Vercel + MongoDB).'); } })
-  };
-
-  window.Store = cfg.backend === 'demo' ? demo : api;
+  window.Store = api;
   window.Store.STATUSES = STATUSES;
   window.Store.SETTING_KEYS = SETTING_KEYS;
 })();

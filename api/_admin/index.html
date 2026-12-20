@@ -9,13 +9,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=DM+Sans:opsz,wght@9..40,400..800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="admin.css?v=6" />
+  <link rel="stylesheet" href="admin.css?v=7" />
 </head>
 <body>
-  <!-- Demo-mode warning -->
-  <div class="demo-banner" data-demo hidden>
-    <strong>Demo mode.</strong> Enquiries and settings are saved in this browser only. Set <code>backend: 'api'</code> in js/config.js and deploy to Vercel with MongoDB before taking real enquiries (see README).
-  </div>
 
   <!-- LOGIN -->
   <main class="login" data-view="login" hidden>
@@ -24,14 +20,18 @@
       <h1>Admin sign in</h1>
       <label class="field" data-email-field><span>Email</span><input name="email" type="email" autocomplete="username" /></label>
       <label class="field"><span>Password</span><input name="password" type="password" autocomplete="current-password" required /></label>
+      <label class="field"><span>Authenticator code <small>(if two-step login is on)</small></span><input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" placeholder="123 456" /></label>
       <button class="btn btn--yellow" type="submit">Sign in</button>
       <p class="msg msg--error" data-login-msg role="alert"></p>
-      <p class="login__hint" data-demo-hint hidden>Demo password is set in <code>js/config.js</code>.</p>
+      <p class="login__hint">Keep this page's address private. Bookmark it rather than sharing it.</p>
     </form>
   </main>
 
   <!-- DASHBOARD -->
   <div class="app" data-view="app" hidden>
+    <div class="warn-banner" data-2fa-warning hidden role="status">
+      <strong>Two-step login is off for your account.</strong> Anyone who learns your password can see every enquiry. Turn it on with <code>npm run admin -- 2fa <span data-2fa-email></span></code>, then scan the code with Google or Microsoft Authenticator.
+    </div>
     <header class="topbar">
       <a href="../" class="topbar__logo" title="View website"><img src="../assets/logo-wordmark.webp" alt="The Ai Accounting" width="900" height="700" /></a>
       <nav class="tabs" role="tablist" aria-label="Admin sections">
@@ -216,8 +216,8 @@
 
   <div class="toast" data-toast role="status" aria-live="polite"></div>
 
-  <script src="../js/config.js?v=12"></script>
-  <script src="../js/store.js?v=14"></script>
-  <script src="admin.js?v=9"></script>
+  <script src="../js/config.js?v=13"></script>
+  <script src="../js/store.js?v=15"></script>
+  <script src="admin.js?v=10"></script>
 </body>
 </html>

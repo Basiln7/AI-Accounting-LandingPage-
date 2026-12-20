@@ -1,5 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/panel.js": {
+      "includeFiles": "api/_admin/**"
+    }
+  },
   "crons": [
     {
       "path": "/api/dispatch",
@@ -8,9 +13,15 @@
   ],
   "redirects": [
     {
-      "source": "/admin",
-      "destination": "/admin/",
-      "permanent": true
+      "source": "/(package\\.json|package-lock\\.json|vercel\\.json|plan\\.md|README\\.md)",
+      "destination": "/not-found",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/panel?p=$1"
     }
   ],
   "headers": [
@@ -40,19 +51,14 @@
         {
           "key": "Strict-Transport-Security",
           "value": "max-age=63072000; includeSubDomains"
-        }
-      ]
-    },
-    {
-      "source": "/admin/(.*)",
-      "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "noindex, nofollow"
         },
         {
-          "key": "Cache-Control",
-          "value": "no-store"
+          "key": "Cross-Origin-Opener-Policy",
+          "value": "same-origin"
+        },
+        {
+          "key": "Cross-Origin-Resource-Policy",
+          "value": "same-origin"
         }
       ]
     },

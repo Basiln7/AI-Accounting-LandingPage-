@@ -13,7 +13,10 @@ let failed = 0;
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(BASE);
 const RUN_IP = `198.51.100.${1 + Math.floor(Math.random() * 254)}-run${Date.now()}`;
 
+// The login API only answers the admin panel at its secret address (ADMIN_PATH), which sends it in this header.
+const PANEL = { 'X-Admin-Path': process.env.ADMIN_PATH || '' };
 const call = async (method, path, body, { headers = {}, auth = true } = {}) => {
+  if (path === 'auth' && method === 'POST') headers = { ...PANEL, ...headers };
   const res = await fetch(BASE + '/api/' + path, {
     method,
     headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', ...(LOCAL ? { 'X-Forwarded-For': RUN_IP } : {}), ...(auth && cookie ? { Cookie: cookie } : {}), ...headers },
@@ -59,13 +62,25 @@ check('listing leads needs login', r.status === 401, r.status);
 r = await call('PUT', 'settings', { phone: '1' }, { auth: false });
 check('saving settings needs login', r.status === 401, r.status);
 
+// --- Admin panel only at its secret address
+const page = async (p) => (await fetch(BASE + p, { redirect: 'manual' })).status;
+check('/admin/ is a plain 404 (panel moved)', (await page('/admin/')) === 404);
+check('/admin is a plain 404', (await page('/admin')) === 404);
+if (process.env.ADMIN_PATH) check('panel loads at the secret ADMIN_PATH', (await page('/' + process.env.ADMIN_PATH + '/')) === 200);
+check('/package.json not readable', (await page('/package.json')) !== 200);
+check('/vercel.json not readable', (await page('/vercel.json')) !== 200);
+r = await call('POST', 'auth', { email: EMAIL, password: PASSWORD }, { headers: { 'X-Admin-Path': '' } });
+check('login API is a 404 without the panel address', r.status === 404, r.status);
+r = await call('POST', 'auth', { email: EMAIL, password: PASSWORD }, { headers: { 'X-Admin-Path': 'admin' } });
+check('login API is a 404 with a wrong panel address', r.status === 404, r.status);
+
 // --- Login
 r = await call('POST', 'auth', { email: EMAIL, password: 'wrong-password' });
 check('wrong password rejected', r.status === 401, r.status);
 r = await call('POST', 'auth', { email: 'nobody@example.test', password: PASSWORD });
 check('unknown admin email rejected', r.status === 401, r.status);
 r = await call('POST', 'auth', { email: { $ne: null }, password: { $ne: null } });
-check('NoSQL-injection login rejected', r.status === 401, r.status);
+check('NoSQL-injection login rejected', r.status === 400 || r.status === 401, r.status);
 r = await call('POST', 'auth', { email: EMAIL.toUpperCase(), password: PASSWORD });
 const setCookie = r.res.headers.get('set-cookie') || '';
 check('correct login accepted', r.status === 200 && r.data?.session?.email === EMAIL.toLowerCase(), r.status);
@@ -142,14 +157,39 @@ if (process.env.MONGODB_URI && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test
   await admins.insertOne(original);
 }
 
-// --- Logout
+// --- Logout ends the session on the server: a copied cookie stops working too
+const copied = cookie;
 r = await call('DELETE', 'auth');
 check('logout clears cookie', /Max-Age=0/.test(r.res.headers.get('set-cookie') || ''));
+r = await call('GET', 'leads', undefined, { headers: { Cookie: copied }, auth: false });
+check('old session cookie is dead after logout', r.status === 401, r.status);
 
-// --- Login brute-force limit (8 failures per 15 minutes per IP)
-const codes = [];
-for (let i = 0; i < 9; i++) codes.push((await call('POST', 'auth', { email: EMAIL, password: 'nope' + i }, { auth: false })).status);
-check('login locked after repeated failures', codes.at(-1) === 429, codes.join(','));
+// --- Two-step login (only when the test can reach the DB)
+if (process.env.MONGODB_URI && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(BASE)) {
+  const crypto = await import('node:crypto');
+  const { db, base32, totpCode, encryptTotp } = await import('../api/_lib/core.js');
+  const admins = (await db()).collection('admins');
+  const secret = base32(crypto.randomBytes(20));
+  await admins.updateOne({ email: EMAIL.toLowerCase() }, { $set: { totp_enabled: true, totp_secret_enc: encryptTotp(secret) }, $unset: { totp_last_step: '' } });
+  r = await call('POST', 'auth', { email: EMAIL, password: PASSWORD }, { auth: false });
+  check('2FA: right password without code is rejected', r.status === 401, r.status);
+  r = await call('POST', 'auth', { email: EMAIL, password: PASSWORD, code: '000000' }, { auth: false });
+  check('2FA: wrong code is rejected (same message as wrong password)', r.status === 401 && /email, password or code/.test(r.data?.error), r.status + ' ' + r.data?.error);
+  const code = totpCode(secret, Math.floor(Date.now() / 30000));
+  r = await call('POST', 'auth', { email: EMAIL, password: PASSWORD, code }, { auth: false });
+  check('2FA: right code signs in', r.status === 200 && r.data?.session?.two_factor === true, r.status);
+  const c2 = (r.res.headers.get('set-cookie') || '').split(';')[0];
+  r = await call('POST', 'auth', { email: EMAIL, password: PASSWORD, code }, { auth: false });
+  check('2FA: the same code cannot be used twice', r.status === 401, r.status);
+  await call('DELETE', 'auth', undefined, { headers: { Cookie: c2 }, auth: false });
+  await admins.updateOne({ email: EMAIL.toLowerCase() }, { $set: { totp_enabled: false }, $unset: { totp_secret_enc: '', totp_last_step: '' } });
+  await (await db()).collection('login_attempts').deleteMany({});
+}
+
+// --- Login brute-force limit (8 failures per 15 minutes per IP), also for simultaneous guesses
+const codes = await Promise.all(Array.from({ length: 20 }, (_, i) => call('POST', 'auth', { email: EMAIL, password: 'nope' + i }, { auth: false }).then((x) => x.status)));
+const checked = codes.filter((x) => x === 401).length;
+check('20 simultaneous guesses: at most 8 are checked, the rest get 429', checked <= 8 && codes.filter((x) => x === 429).length >= 12, codes.join(','));
 
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll checks passed');
 process.exit(failed ? 1 : 0); // exit also closes the DB connection

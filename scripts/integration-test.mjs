@@ -1,7 +1,7 @@
 // End-to-end tests for enquiries + the integration layer (webhooks), against a LOCAL dev server
 // that uses a throwaway database. It starts its own webhook receiver on port 5301.
 //
-//   Terminal 1:  $env:PORT=5199; $env:MONGODB_DB="aiaccounting_test"; $env:ALLOW_PRIVATE_WEBHOOKS="1"; $env:CRON_SECRET="<16+ chars>"; npm run dev
+//   Terminal 1:  $env:PORT=5199; $env:MONGODB_DB="aiaccounting_test"; $env:ALLOW_PRIVATE_WEBHOOKS="1"; $env:TRUST_PROXY="1"; $env:CRON_SECRET="<16+ chars>"; npm run dev
 //   Terminal 2:  $env:BASE="http://localhost:5199"; $env:MONGODB_DB="aiaccounting_test"; $env:CRON_SECRET="<same>"; npm run test:integrations
 //
 // Needs TEST_ADMIN_EMAIL / TEST_ADMIN_PASSWORD for an admin in that database. Never run it against production.
@@ -166,7 +166,7 @@ await test('Attribution input is cleaned: unknown keys, objects, query strings a
 /* ---------------- server checks ---------------- */
 section('Sign in');
 await test('Admin signs in', async () => {
-  const r = await call('POST', 'auth', { email: EMAIL, password: PASSWORD });
+  const r = await call('POST', 'auth', { email: EMAIL, password: PASSWORD }, { headers: { 'X-Admin-Path': process.env.ADMIN_PATH || '' } });
   assert.equal(r.status, 200, r.text);
   assert.ok(cookie);
 });

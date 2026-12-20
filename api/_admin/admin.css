@@ -46,7 +46,7 @@ code { background: var(--paper); padding: 1px 6px; border-radius: 4px; }
 .msg--ok { color: var(--green); }
 
 /* Demo banner */
-.demo-banner { background: var(--yellow); border-bottom: var(--border); padding: 10px 20px; text-align: center; font-size: 14px; }
+.warn-banner { background: var(--yellow); border-bottom: var(--border); padding: 10px 20px; text-align: center; font-size: 14px; }
 
 /* Login */
 .login { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--blue); }

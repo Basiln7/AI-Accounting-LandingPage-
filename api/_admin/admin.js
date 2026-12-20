@@ -43,17 +43,13 @@
   /* ---------- Views ---------- */
   const show = (view) => $$('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== view; });
 
-  if (Store.mode === 'demo') {
-    $('[data-demo]').hidden = false;
-    $('[data-demo-hint]').hidden = false;
-    $('[data-email-field]').hidden = true;
-  }
-
   const start = async () => {
     try {
       const session = await Store.getSession();
-      if (!session) { show('login'); $('[data-login] [name="' + (Store.mode === 'demo' ? 'password' : 'email') + '"]').focus(); return; }
+      if (!session) { show('login'); $('[data-login] [name="email"]').focus(); return; }
       $('[data-user]').textContent = session.email;
+      $('[data-2fa-warning]').hidden = !!session.two_factor;
+      $('[data-2fa-email]').textContent = session.email;
       show('app');
       await Promise.all([loadLeads(), loadSettings()]);
     } catch (err) {
@@ -71,7 +67,7 @@
     btn.disabled = true;
     $('[data-login-msg]').textContent = '';
     try {
-      await Store.signIn(f.email.value.trim(), f.password.value);
+      await Store.signIn(f.email.value.trim(), f.password.value, f.code.value.replace(/\s/g, ''));
       f.reset();
       await start();
     } catch (err) {

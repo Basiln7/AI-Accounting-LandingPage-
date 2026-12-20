@@ -4,15 +4,21 @@
 //   npm run admin -- list                     show admin emails
 //   npm run admin -- remove you@example.com   delete an admin (signs them out)
 //   npm run admin -- unlock                   clear the "Too many attempts" login lockout
+//   npm run admin -- 2fa you@example.com      turn on two-step login (authenticator app); run again to replace
+//   npm run admin -- 2fa-off you@example.com  turn it off (e.g. lost phone)
+//   npm run admin -- signout-all              end every admin session on every device
+//   npm run admin -- path                     generate a secret address for the admin panel (ADMIN_PATH)
 //
 // Uses MONGODB_URI / MONGODB_DB from .env.local. To manage the LIVE database, run with the
 // Atlas connection string, e.g.  MONGODB_URI="mongodb+srv://..." npm run admin -- add you@example.com
 // The password is typed at a hidden prompt (or read from NEW_ADMIN_PASSWORD for automation).
-import { db, hashPassword, normEmail, EMAIL_RE } from '../api/_lib/core.js';
+import crypto from 'node:crypto';
+import readline from 'node:readline/promises';
+import { db, hashPassword, normEmail, EMAIL_RE, base32, totpCode, encryptTotp } from '../api/_lib/core.js';
 
 const [cmd, rawEmail] = process.argv.slice(2);
 const email = normEmail(rawEmail);
-const MIN_LENGTH = 10;
+const MIN_LENGTH = 12;
 
 function askHidden(question) {
   return new Promise((resolve, reject) => {
@@ -47,21 +53,33 @@ async function readPassword() {
 }
 
 async function main() {
+  if (cmd === 'path') {
+    const p = 'console-' + crypto.randomBytes(12).toString('base64url').replace(/[^A-Za-z0-9]/g, '').toLowerCase().slice(0, 14);
+    console.log(`ADMIN_PATH=${p}\n\nAdd this line to .env.local (local) and to Vercel → Settings → Environment Variables (live).`);
+    console.log(`The admin panel will then be at  https://<your-site>/${p}/  — bookmark it and keep it private.`);
+    return;
+  }
   if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is not set (add it to .env.local or the command line).');
   const admins = (await db()).collection('admins');
   const target = process.env.MONGODB_URI.replace(/\/\/[^@]*@/, '//***@');
 
   if (cmd === 'list') {
-    const rows = await admins.find({}, { projection: { email: 1, created_at: 1, last_login_at: 1 } }).sort({ email: 1 }).toArray();
+    const rows = await admins.find({}, { projection: { email: 1, created_at: 1, last_login_at: 1, totp_enabled: 1 } }).sort({ email: 1 }).toArray();
     console.log(`Admins in ${target} (${process.env.MONGODB_DB || 'aiaccounting'}):`);
     if (!rows.length) console.log('  (none — add one with: npm run admin -- add you@example.com)');
-    rows.forEach((a) => console.log(`  ${a.email}   last login: ${a.last_login_at ? a.last_login_at.toISOString() : 'never'}`));
+    rows.forEach((a) => console.log(`  ${a.email}   two-step login: ${a.totp_enabled ? 'ON' : 'OFF ⚠'}   last login: ${a.last_login_at ? a.last_login_at.toISOString() : 'never'}`));
     return;
   }
 
   if (cmd === 'unlock') {
     const r = await (await db()).collection('login_attempts').deleteMany({});
     console.log(`Login lockout cleared (${r.deletedCount} failed attempt${r.deletedCount === 1 ? '' : 's'} removed).`);
+    return;
+  }
+
+  if (cmd === 'signout-all') {
+    const r = await (await db()).collection('sessions').deleteMany({});
+    console.log(`Signed out everywhere (${r.deletedCount} session${r.deletedCount === 1 ? '' : 's'} ended).`);
     return;
   }
 
@@ -77,17 +95,51 @@ async function main() {
       { $set: { email, password_hash: await hashPassword(password), updated_at: now }, $setOnInsert: { created_at: now } },
       { upsert: true }
     );
-    console.log(r.upsertedCount ? `Admin created: ${email}` : `Password changed for ${email} (their old sessions are signed out).`);
+    await (await db()).collection('sessions').deleteMany({ email });
+    console.log(r.upsertedCount ? `Admin created: ${email}. Next, turn on two-step login: npm run admin -- 2fa ${email}` : `Password changed for ${email} (their old sessions are signed out).`);
+    return;
+  }
+
+  if (cmd === '2fa') {
+    const admin = await admins.findOne({ email });
+    if (!admin) throw new Error(`No admin with email ${email}. Create one first: npm run admin -- add ${email}`);
+    const secret = base32(crypto.randomBytes(20));
+    const label = encodeURIComponent('The Ai Accounting:' + email);
+    console.log('\nTwo-step login for ' + email);
+    console.log('1. Open Google Authenticator / Microsoft Authenticator / Authy → Add → "Enter a setup key".');
+    console.log('   Account: ' + email);
+    console.log('   Key:     ' + secret.match(/.{1,4}/g).join(' '));
+    console.log('   (or open this link on the phone: otpauth://totp/' + label + '?secret=' + secret + '&issuer=' + encodeURIComponent('The Ai Accounting') + ')');
+    if (process.stdin.isTTY) {
+      const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+      const code = (await rl.question('2. Type the 6-digit code the app shows now: ')).replace(/\s/g, '');
+      rl.close();
+      const step = Math.floor(Date.now() / 30000);
+      if (![step - 1, step, step + 1].some((s) => totpCode(secret, s) === code)) throw new Error('That code doesn\'t match. Nothing changed — run the command again.');
+    } else {
+      console.log('2. (No terminal to confirm a code: turned on directly.)');
+    }
+    await admins.updateOne({ email }, { $set: { totp_enabled: true, totp_secret_enc: encryptTotp(secret), updated_at: new Date() }, $unset: { totp_last_step: '' } });
+    await (await db()).collection('sessions').deleteMany({ email });
+    console.log(`\nTwo-step login is ON for ${email}. Sign in again with the code from the app.`);
+    console.log('Keep the setup key somewhere safe (e.g. a password manager): it is the only way to add the account to a new phone.');
+    return;
+  }
+
+  if (cmd === '2fa-off') {
+    const r = await admins.updateOne({ email }, { $set: { totp_enabled: false, updated_at: new Date() }, $unset: { totp_secret_enc: '', totp_last_step: '' } });
+    console.log(r.matchedCount ? `Two-step login is OFF for ${email}. Turn it back on soon: npm run admin -- 2fa ${email}` : `No admin with email ${email}.`);
     return;
   }
 
   if (cmd === 'remove') {
+    await (await db()).collection('sessions').deleteMany({ email });
     const r = await admins.deleteOne({ email });
     console.log(r.deletedCount ? `Removed admin ${email}.` : `No admin with email ${email}.`);
     return;
   }
 
-  throw new Error('Usage: npm run admin -- add|list|remove [email]   or   npm run admin -- unlock');
+  throw new Error('Usage: npm run admin -- add|list|remove|2fa|2fa-off <email>   or   npm run admin -- unlock|signout-all|path');
 }
 
 main()

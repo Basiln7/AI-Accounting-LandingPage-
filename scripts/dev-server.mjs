@@ -43,10 +43,15 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // Static files (never serve dotfiles, api source, scripts or node_modules)
+  // Anything that isn't a public file goes to api/panel.js, like the rewrite in vercel.json:
+  // the admin panel at /<ADMIN_PATH>/, and the 404 page for everything else (including /admin).
+  const panel = async () => (await import(pathToFileURL(path.join(ROOT, 'api', 'panel.js')).href)).default(req, res);
+
+  // Static files (never serve dotfiles, api source, scripts, node_modules or project files)
   let file = path.normalize(path.join(ROOT, pathname));
   const rel = path.relative(ROOT, file);
-  if (rel.startsWith('..') || /(^|[\\/])(\.|node_modules|api|scripts)/.test(rel)) { res.statusCode = 404; return res.end('Not found'); }
+  if (rel.startsWith('..') || /(^|[\\/])(\.|node_modules|api|scripts|docs)/.test(rel) ||
+      /^(package(-lock)?\.json|vercel\.json|README\.md|plan\.md)$/i.test(rel)) return panel();
   try {
     let stat = await fs.stat(file);
     if (stat.isDirectory()) {
@@ -57,7 +62,7 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('Content-Type', TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream');
     res.end(await fs.readFile(file));
   } catch (e) {
-    res.statusCode = 404; res.end('Not found');
+    return panel();
   }
 });
 
@@ -68,7 +73,9 @@ server.on('error', (e) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`Dev server: http://localhost:${PORT}  (admin: /admin/)`);
+  const ap = (process.env.ADMIN_PATH || '').trim().replace(/^\/+|\/+$/g, '');
+  console.log(`Dev server: http://localhost:${PORT}`);
+  console.log(/^[A-Za-z0-9_-]{16,64}$/.test(ap) ? `Admin panel: http://localhost:${PORT}/${ap}/` : 'Admin panel is OFF: set ADMIN_PATH in .env.local (generate one with: npm run admin -- path)');
   if (!process.env.MONGODB_URI) console.warn('MONGODB_URI is not set — copy .env.example to .env.local first.');
   else console.log(`Database: ${process.env.MONGODB_URI.replace(/\/\/[^@]*@/, '//***@')} / ${process.env.MONGODB_DB || 'aiaccounting'}`);
   console.log('Requests are logged below. Stop with Ctrl+C.\n');

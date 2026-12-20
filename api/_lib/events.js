@@ -13,6 +13,8 @@
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import net from 'node:net';
+import http from 'node:http';
+import https from 'node:https';
 import { waitUntil } from '@vercel/functions';
 import { db, config, HttpError, ObjectId, phoneE164 } from './core.js';
 import { touchPayload } from './attribution.js';
@@ -102,17 +104,83 @@ export function sign(secret, id, timestamp, body) {
 /* ---------------- Destination URL safety (no requests into private networks) ---------------- */
 const allowPrivate = () => process.env.ALLOW_PRIVATE_WEBHOOKS === '1' && !process.env.VERCEL;
 
+/** Expands any IPv6 text form ("::ffff:7f00:1", "2002:7f00:1::") to 8 numbers. */
+function v6groups(ip) {
+  let [head, tail = ''] = ip.split('::');
+  const part = (x) => (x ? x.split(':') : []);
+  let h = part(head), t = part(ip.includes('::') ? tail : '');
+  const last = (ip.includes('::') ? t : h);
+  // A trailing dotted IPv4 ("::ffff:127.0.0.1") counts as two groups
+  if (last.length && last[last.length - 1].includes('.')) {
+    const [a, b, c, d] = last.pop().split('.').map(Number);
+    last.push(((a << 8) | b).toString(16), ((c << 8) | d).toString(16));
+  }
+  const fill = ip.includes('::') ? Array(8 - h.length - t.length).fill('0') : [];
+  return [...h, ...fill, ...t].map((g) => parseInt(g || '0', 16));
+}
+const v4of = (hi, lo) => [hi >> 8, hi & 255, lo >> 8, lo & 255].join('.');
+
 function isPrivateIp(ip) {
   if (net.isIPv4(ip)) {
-    const [a, b] = ip.split('.').map(Number);
+    const [a, b, c] = ip.split('.').map(Number);
     return a === 0 || a === 10 || a === 127 || a >= 224 ||
       (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
       (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
-      (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19));
+      (a === 192 && b === 0 && (c === 0 || c === 2)) || (a === 192 && b === 88 && c === 99) ||
+      (a === 198 && (b === 18 || b === 19)) || (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113);
   }
-  const v6 = ip.toLowerCase();
-  if (v6.startsWith('::ffff:')) return isPrivateIp(v6.slice(7));
-  return v6 === '::' || v6 === '::1' || /^f[cd]/.test(v6) || /^fe[89ab]/.test(v6) || v6.startsWith('ff');
+  if (!net.isIPv6(ip)) return true;                       // not an IP at all: refuse
+  const g = v6groups(ip.toLowerCase().replace(/%.*$/, ''));
+  if (g.length !== 8 || g.some((x) => Number.isNaN(x))) return true;
+  const zero = (n) => g.slice(0, n).every((x) => x === 0);
+  if (zero(8) || (zero(7) && g[7] === 1)) return true;                       // :: and ::1
+  if (zero(5) && g[5] === 0xffff) return isPrivateIp(v4of(g[6], g[7]));     // ::ffff:a.b.c.d (mapped)
+  if (zero(4) && g[4] === 0xffff && g[5] === 0) return true;                // ::ffff:0:a.b.c.d (IPv4-translated)
+  if (zero(6)) return true;                                                   // ::a.b.c.d (IPv4-compatible, deprecated)
+  if (g[0] === 0x64 && g[1] === 0xff9b) return true;                          // NAT64 64:ff9b::/96 and 64:ff9b:1::/48
+  if (g[0] === 0x2002) return true;                                           // 6to4 (embeds an IPv4 address)
+  if (g[0] === 0x2001 && (g[1] === 0 || g[1] === 0xdb8)) return true;        // Teredo, documentation
+  if (g[0] === 0x100 && zero(4)) return true;                                 // discard-only 100::/64
+  return (g[0] & 0xfe00) === 0xfc00 || (g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xffc0) === 0xfec0 || (g[0] & 0xff00) === 0xff00;
+}
+
+/**
+ * DNS lookup used for the actual connection: refuses private addresses at the moment of connecting.
+ * Checking the URL earlier isn't enough on its own — a hostile DNS server can answer with a public
+ * address for the check and 169.254.169.254 for the connection (DNS rebinding).
+ */
+function safeLookup(hostname, options, callback) {
+  dns.lookup(hostname, { all: true, verbatim: true }).then((addrs) => {
+    if (!addrs.length) throw Object.assign(new Error('not found'), { code: 'ENOTFOUND' });
+    if (!allowPrivate() && addrs.some((a) => isPrivateIp(a.address))) {
+      throw Object.assign(new Error('Webhook URL points to a private or local address.'), { code: 'EPRIVATE' });
+    }
+    if (options && options.all) callback(null, addrs);
+    else callback(null, addrs[0].address, addrs[0].family);
+  }).catch((e) => callback(e));
+}
+
+/** POSTs to a webhook URL through safeLookup. Never follows redirects. Reads at most 300 characters back. */
+function postWebhook(url, headers, body) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    if (net.isIP(u.hostname.replace(/^\[|\]$/g, '')) && !allowPrivate() && isPrivateIp(u.hostname.replace(/^\[|\]$/g, ''))) {
+      return reject(Object.assign(new Error('Webhook URL points to a private or local address.'), { code: 'EPRIVATE' }));
+    }
+    const lib = u.protocol === 'https:' ? https : http;
+    const req = lib.request(u, { method: 'POST', headers: { ...headers, 'content-length': Buffer.byteLength(body) }, lookup: safeLookup, timeout: TIMEOUT_MS });
+    const timer = setTimeout(() => req.destroy(Object.assign(new Error('timeout'), { name: 'TimeoutError' })), TIMEOUT_MS);
+    req.on('timeout', () => req.destroy(Object.assign(new Error('timeout'), { name: 'TimeoutError' })));
+    req.on('error', (e) => { clearTimeout(timer); reject(e); });
+    req.on('response', (res) => {
+      let text = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { if (text.length < 300) text += c; else res.destroy(); });
+      const done = () => { clearTimeout(timer); resolve({ status: res.statusCode, text: text.slice(0, 300) }); };
+      res.on('end', done); res.on('close', done);
+    });
+    req.end(body);
+  });
 }
 
 /** Throws HttpError(400) unless the URL is a public https:// address. */
@@ -240,25 +308,20 @@ async function attempt(d, job) {
     const secret = decryptSecret(dest.secret_enc);
     const ts = Math.floor(Date.now() / 1000);
     const body = JSON.stringify({ id: event._id, type: event.type, version: event.version || EVENT_VERSION, timestamp: event.created_at.toISOString(), data: event.data });
-    const res = await fetch(dest.url, {
-      method: 'POST',
-      redirect: 'manual',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: {
-        'content-type': 'application/json',
-        'user-agent': 'TheAiAccounting-Webhooks/1.0',
-        'webhook-id': event._id,
-        'webhook-timestamp': String(ts),
-        'webhook-signature': sign(secret, event._id, ts, body)
-      },
-      body
-    });
+    const res = await postWebhook(dest.url, {
+      'content-type': 'application/json',
+      'user-agent': 'TheAiAccounting-Webhooks/1.0',
+      'webhook-id': event._id,
+      'webhook-timestamp': String(ts),
+      'webhook-signature': sign(secret, event._id, ts, body)
+    }, body);
     status = res.status;
-    snippet = (await res.text().catch(() => '')).slice(0, 300);
+    snippet = res.text;
     if (status < 200 || status >= 300) error = status >= 300 && status < 400 ? `Redirect (${status}) — use the final URL.` : `HTTP ${status}`;
   } catch (e) {
     error = e instanceof HttpError ? e.message
       : e.name === 'TimeoutError' ? `No response within ${TIMEOUT_MS / 1000}s`
+      : e.code === 'EPRIVATE' ? 'Blocked: the URL now points to a private or local address.'
       : /unknown secret|unsupported state|auth/i.test(e.message) ? 'Signing secret can’t be read (was SESSION_SECRET changed?). Rotate the secret.'
       : netError((e.cause && e.cause.code) || e.code) || e.message || 'Network error';
   }

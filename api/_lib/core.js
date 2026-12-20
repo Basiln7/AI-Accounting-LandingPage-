@@ -1,6 +1,7 @@
 // Shared server code for the Vercel functions in /api.
 // Files under api/_lib are not deployed as endpoints (leading underscore).
 import crypto from 'node:crypto';
+import net from 'node:net';
 import { MongoClient, ObjectId } from 'mongodb';
 import { attachDatabasePool } from '@vercel/functions';
 
@@ -43,7 +44,11 @@ export async function db() {
       // Login attempts delete themselves after 15 minutes
       database.collection('login_attempts').createIndex({ at: 1 }, { expireAfterSeconds: 900 }),
       database.collection('login_attempts').createIndex({ key: 1, at: -1 }),
+      database.collection('login_attempts').createIndex({ acct: 1, at: -1 }),
       database.collection('admins').createIndex({ email: 1 }, { unique: true }),
+      // Server-side sessions: sign-out really ends them; they delete themselves when they expire
+      database.collection('sessions').createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 }),
+      database.collection('sessions').createIndex({ email: 1 }),
       // Integrations: outbox events and delivery jobs, kept for 90 days
       database.collection('events').createIndex({ created_at: 1 }, { expireAfterSeconds: 90 * 86400 }),
       database.collection('deliveries').createIndex({ created_at: 1 }, { expireAfterSeconds: 90 * 86400 }),
@@ -104,14 +109,32 @@ export function assertSameOrigin(req) {
   }
 }
 
+/** Forwarded-IP headers are only trusted behind a proxy that overwrites them (Vercel does).
+    Elsewhere anyone could send a fake X-Forwarded-For to dodge the rate limits. */
+const trustProxy = () => !!process.env.VERCEL || process.env.TRUST_PROXY === '1';
 export function clientIp(req) {
-  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  return fwd || req.socket?.remoteAddress || 'unknown';
+  if (trustProxy()) {
+    const fwd = String(req.headers['x-vercel-forwarded-for'] || req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    if (fwd) return fwd;
+  }
+  return req.socket?.remoteAddress || 'unknown';
 }
 
+/** Text from a request, made safe for one log line (no newlines or control characters → no forged log lines). */
+export const logSafe = (v, max = 100) => String(v == null ? '' : v).replace(/[\u0000-\u001F\u007F-\u009F\u2028\u2029]/g, '?').slice(0, max);
+
 /** Hashed IP: lets us rate-limit without storing the raw address. */
+/** IPv6 users usually get a whole /64 block, so limits count the block, not each address in it. */
+function limitKey(ip) {
+  ip = String(ip).replace(/^::ffff:(?=\d+\.)/i, '');
+  if (!net.isIPv6(ip)) return ip;
+  const [h, t = ''] = ip.toLowerCase().replace(/%.*$/, '').split('::');
+  const head = h ? h.split(':') : [], tail = ip.includes('::') && t ? t.split(':') : [];
+  const groups = ip.includes('::') ? [...head, ...Array(8 - head.length - tail.length).fill('0'), ...tail] : head;
+  return groups.slice(0, 4).map((g) => parseInt(g || '0', 16).toString(16)).join(':') + '::/64';
+}
 export const ipHash = (req) =>
-  crypto.createHmac('sha256', config().secret || 'no-secret').update(clientIp(req)).digest('hex').slice(0, 32);
+  crypto.createHmac('sha256', config().secret || 'no-secret').update(limitKey(clientIp(req))).digest('hex').slice(0, 32);
 
 /** Wraps a handler: method routing + consistent JSON errors. */
 export function handler(routes) {
@@ -177,7 +200,7 @@ export async function checkCredentials(email, password) {
   if (!admin) {
     dummyHash = dummyHash || (await hashPassword(crypto.randomBytes(16).toString('hex')));
     await verifyPassword(password, dummyHash);
-    console.warn(`[auth] login failed: no admin with email "${e.slice(0, 100)}" — create one with: npm run admin -- add ${e.slice(0, 100) || 'you@example.com'}`);
+    console.warn(`[auth] login failed: no admin with email "${logSafe(e)}" — create one with: npm run admin -- add <email>`);
     return null;
   }
   if (await verifyPassword(password, admin.password_hash)) return admin;
@@ -185,17 +208,18 @@ export async function checkCredentials(email, password) {
   return null;
 }
 
-/* ---------------- Admin session (signed, HttpOnly cookie) ---------------- */
+/* ---------------- Admin session (random id in a signed HttpOnly cookie, stored server-side) ---------------- */
 const COOKIE = 'aia_session';
 const SESSION_HOURS = 12;
-const b64 = (s) => Buffer.from(s).toString('base64url');
 
 function signingKey() {
   const { secret } = config();
   if (secret.length < 32) throw new HttpError(500, 'Server is not configured (SESSION_SECRET must be 32+ characters).');
-  return crypto.createHmac('sha256', secret).update('session-v2').digest();
+  return crypto.createHmac('sha256', secret).update('session-v3').digest();
 }
 const sign = (payload) => crypto.createHmac('sha256', signingKey()).update(payload).digest('base64url');
+// Only a hash of the session id is stored, so a database leak can't be turned into logged-in cookies.
+const sidHash = (sid) => crypto.createHash('sha256').update(sid).digest('hex');
 // Ties a session to the current password: changing it (or removing the admin) signs them out.
 const pwTag = (hash) => crypto.createHmac('sha256', signingKey()).update(String(hash)).digest('base64url').slice(0, 16);
 
@@ -203,32 +227,125 @@ const isSecure = (req) => String(req.headers['x-forwarded-proto'] || '').startsW
 const cookieAttrs = (req, maxAge) =>
   `Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}` + (isSecure(req) ? '; Secure' : '');
 
-export function sessionCookie(req, admin) {
-  const payload = b64(JSON.stringify({ e: admin.email, x: Date.now() + SESSION_HOURS * 3600e3, v: pwTag(admin.password_hash) }));
-  return `${COOKIE}=${payload}.${sign(payload)}; ${cookieAttrs(req, SESSION_HOURS * 3600)}`;
+/** Creates a session in the database and returns the Set-Cookie value. */
+export async function createSession(req, admin) {
+  const sid = crypto.randomBytes(32).toString('base64url');
+  const now = new Date();
+  await (await db()).collection('sessions').insertOne({
+    _id: sidHash(sid), email: admin.email, pw: pwTag(admin.password_hash),
+    created_at: now, expires_at: new Date(now.getTime() + SESSION_HOURS * 3600e3), ip_hash: ipHash(req)
+  });
+  return `${COOKIE}=${sid}.${sign(sid)}; ${cookieAttrs(req, SESSION_HOURS * 3600)}`;
 }
 export const clearCookie = (req) => `${COOKIE}=; ${cookieAttrs(req, 0)}`;
 
-export async function getSession(req) {
+function sessionId(req) {
   const raw = String(req.headers.cookie || '').split(';').map((c) => c.trim()).find((c) => c.startsWith(COOKIE + '='));
   if (!raw) return null;
-  const [payload, mac] = raw.slice(COOKIE.length + 1).split('.');
-  if (!payload || !mac) return null;
-  const expected = Buffer.from(sign(payload));
+  const [sid, mac] = raw.slice(COOKIE.length + 1).split('.');
+  if (!sid || !mac || sid.length > 100) return null;
+  const expected = Buffer.from(sign(sid));
   const given = Buffer.from(mac);
   if (expected.length !== given.length || !crypto.timingSafeEqual(expected, given)) return null;
-  let data;
-  try { data = JSON.parse(Buffer.from(payload, 'base64url').toString()); } catch (err) { return null; }
-  if (typeof data.x !== 'number' || data.x < Date.now() || typeof data.e !== 'string') return null;
-  const admin = await (await db()).collection('admins').findOne({ email: data.e });
-  if (!admin || pwTag(admin.password_hash) !== data.v) return null;
-  return { email: admin.email };
+  return sid;
+}
+
+export async function getSession(req) {
+  const sid = sessionId(req);
+  if (!sid) return null;
+  const d = await db();
+  const s = await d.collection('sessions').findOne({ _id: sidHash(sid), expires_at: { $gt: new Date() } });
+  if (!s) return null;
+  const admin = await d.collection('admins').findOne({ email: s.email });
+  if (!admin || pwTag(admin.password_hash) !== s.pw) return null;
+  return { email: admin.email, two_factor: !!admin.totp_enabled };
+}
+
+/** Sign-out: deletes the session on the server, so a copied cookie stops working too. */
+export async function endSession(req) {
+  const sid = sessionId(req);
+  if (sid) await (await db()).collection('sessions').deleteOne({ _id: sidHash(sid) });
 }
 
 export async function requireAdmin(req) {
   const s = await getSession(req);
   if (!s) throw new HttpError(401, 'Please sign in again.');
   return s;
+}
+
+/* ---------------- Two-step login: TOTP (RFC 6238), as used by Google/Microsoft Authenticator ---------------- */
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+export function base32(buf) {
+  let bits = 0, value = 0, out = '';
+  for (const byte of buf) {
+    value = (value << 8) | byte; bits += 8;
+    while (bits >= 5) { out += B32[(value >>> (bits - 5)) & 31]; bits -= 5; }
+  }
+  if (bits > 0) out += B32[(value << (5 - bits)) & 31];
+  return out;
+}
+function unbase32(str) {
+  let bits = 0, value = 0; const out = [];
+  for (const ch of String(str).toUpperCase().replace(/[^A-Z2-7]/g, '')) {
+    value = (value << 5) | B32.indexOf(ch); bits += 5;
+    if (bits >= 8) { out.push((value >>> (bits - 8)) & 255); bits -= 8; }
+  }
+  return Buffer.from(out);
+}
+export function totpCode(secretB32, step) {
+  const msg = Buffer.alloc(8);
+  msg.writeBigUInt64BE(BigInt(step));
+  const h = crypto.createHmac('sha1', unbase32(secretB32)).update(msg).digest();
+  const o = h[h.length - 1] & 15;
+  return String(((h.readUInt32BE(o) & 0x7fffffff) % 1e6)).padStart(6, '0');
+}
+const twoFaKey = () => crypto.createHmac('sha256', signingKey()).update('totp-v1').digest();
+export function encryptTotp(secretB32) {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', twoFaKey(), iv);
+  const ct = Buffer.concat([c.update(secretB32, 'utf8'), c.final()]);
+  return ['v1', iv.toString('base64'), c.getAuthTag().toString('base64'), ct.toString('base64')].join(':');
+}
+function decryptTotp(stored) {
+  const [v, iv, tag, ct] = String(stored || '').split(':');
+  if (v !== 'v1') throw new Error('unknown 2FA secret format');
+  const d = crypto.createDecipheriv('aes-256-gcm', twoFaKey(), Buffer.from(iv, 'base64'));
+  d.setAuthTag(Buffer.from(tag, 'base64'));
+  return Buffer.concat([d.update(Buffer.from(ct, 'base64')), d.final()]).toString('utf8');
+}
+/** Checks a 6-digit code (±30 s for clock drift) and refuses a code that was already used. */
+export async function verifyTotp(admin, code) {
+  if (!/^\d{6}$/.test(String(code || '').replace(/\s/g, ''))) return false;
+  code = String(code).replace(/\s/g, '');
+  let secret;
+  try { secret = decryptTotp(admin.totp_secret_enc); } catch (e) { console.error('[auth] 2FA secret unreadable (SESSION_SECRET changed?) — run: npm run admin -- 2fa', logSafe(admin.email)); return false; }
+  const now = Math.floor(Date.now() / 30000);
+  for (const step of [now, now - 1, now + 1]) {
+    const expected = Buffer.from(totpCode(secret, step));
+    if (crypto.timingSafeEqual(expected, Buffer.from(code))) {
+      // Replay protection: each code (time step) works once
+      const r = await (await db()).collection('admins').updateOne(
+        { _id: admin._id, $or: [{ totp_last_step: { $exists: false } }, { totp_last_step: { $lt: step } }] },
+        { $set: { totp_last_step: step } });
+      return r.modifiedCount === 1;
+    }
+  }
+  return false;
+}
+
+/* ---------------- Secret admin address ---------------- */
+/** The admin panel lives at /<ADMIN_PATH>/ only. One URL-safe segment, 16+ characters. */
+export function adminPath() {
+  const p = env('ADMIN_PATH').replace(/^\/+|\/+$/g, '');
+  return /^[A-Za-z0-9_-]{16,64}$/.test(p) ? p : '';
+}
+/** True if the request came from the panel at the secret address (the panel sends it in a header). */
+export function fromAdminPanel(req) {
+  const p = adminPath();
+  if (!p) return false;
+  const given = Buffer.from(String(req.headers['x-admin-path'] || ''));
+  const expected = Buffer.from(p);
+  return given.length === expected.length && crypto.timingSafeEqual(given, expected);
 }
 
 /* ---------------- Validation ---------------- */
