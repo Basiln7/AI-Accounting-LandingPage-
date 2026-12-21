@@ -4,6 +4,7 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { adminPathProblem } from '../api/_lib/core.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT) || 5188;
@@ -74,8 +75,9 @@ server.on('error', (e) => {
 
 server.listen(PORT, '127.0.0.1', () => {
   const ap = (process.env.ADMIN_PATH || '').trim().replace(/^\/+|\/+$/g, '');
+  const problem = adminPathProblem(ap);
   console.log(`Dev server: http://localhost:${PORT}`);
-  console.log(/^[A-Za-z0-9_-]{16,64}$/.test(ap) ? `Admin panel: http://localhost:${PORT}/${ap}/` : 'Admin panel is OFF: set ADMIN_PATH in .env.local (generate one with: npm run admin -- path)');
+  console.log(problem ? `Admin panel is OFF: ${problem}.\n  Fix it in .env.local, then restart npm run dev.` : `Admin panel: http://localhost:${PORT}/${ap}/`);
   if (!process.env.MONGODB_URI) console.warn('MONGODB_URI is not set — copy .env.example to .env.local first.');
   else console.log(`Database: ${process.env.MONGODB_URI.replace(/\/\/[^@]*@/, '//***@')} / ${process.env.MONGODB_DB || 'aiaccounting'}`);
   console.log('Requests are logged below. Stop with Ctrl+C.\n');

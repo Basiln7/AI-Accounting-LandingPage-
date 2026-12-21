@@ -86,7 +86,7 @@ Browser ──► Vercel (static files + 3 serverless functions in /api) ──�
 | Turn on two-step login (scan the key into an authenticator app) | `npm run admin -- 2fa someone@example.com` |
 | Turn it off (lost phone) | `npm run admin -- 2fa-off someone@example.com` |
 | Sign every admin out on every device | `npm run admin -- signout-all` |
-| Generate a secret admin address | `npm run admin -- path` |
+| Generate a secret admin address (16+ characters), optionally starting with your own word | `npm run admin -- path` or `npm run admin -- path basil` |
 
 Passwords need 12+ characters. Changing a password or removing an admin signs that person out everywhere.
 

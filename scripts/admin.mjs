@@ -7,7 +7,8 @@
 //   npm run admin -- 2fa you@example.com      turn on two-step login (authenticator app); run again to replace
 //   npm run admin -- 2fa-off you@example.com  turn it off (e.g. lost phone)
 //   npm run admin -- signout-all              end every admin session on every device
-//   npm run admin -- path                     generate a secret address for the admin panel (ADMIN_PATH)
+//   npm run admin -- path [word]              generate a secret address for the admin panel (ADMIN_PATH),
+//                                             optionally starting with your own word: path basil → basil-k3x9…
 //
 // Uses MONGODB_URI / MONGODB_DB from .env.local. To manage the LIVE database, run with the
 // Atlas connection string, e.g.  MONGODB_URI="mongodb+srv://..." npm run admin -- add you@example.com
@@ -54,7 +55,9 @@ async function readPassword() {
 
 async function main() {
   if (cmd === 'path') {
-    const p = 'console-' + crypto.randomBytes(12).toString('base64url').replace(/[^A-Za-z0-9]/g, '').toLowerCase().slice(0, 14);
+    // Your own word (letters, digits, - _) plus a random part, so it is easy to recognise but not to guess.
+    const word = String(rawEmail || 'console').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'console';
+    const p = word + '-' + crypto.randomBytes(8).toString('hex').slice(0, Math.max(10, 16 - word.length - 1));
     console.log(`ADMIN_PATH=${p}\n\nAdd this line to .env.local (local) and to Vercel → Settings → Environment Variables (live).`);
     console.log(`The admin panel will then be at  https://<your-site>/${p}/  — bookmark it and keep it private.`);
     return;

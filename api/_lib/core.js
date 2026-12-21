@@ -335,9 +335,25 @@ export async function verifyTotp(admin, code) {
 
 /* ---------------- Secret admin address ---------------- */
 /** The admin panel lives at /<ADMIN_PATH>/ only. One URL-safe segment, 16+ characters. */
+/** Why an ADMIN_PATH value can't be used ('' if it's fine). Short or common names are easy to guess. */
+export function adminPathProblem(raw) {
+  const p = String(raw || '').trim().replace(/^\/+|\/+$/g, '');
+  if (!p) return 'ADMIN_PATH is not set';
+  if (!/^[A-Za-z0-9_-]+$/.test(p)) return `ADMIN_PATH "${logSafe(p, 70)}" may only use letters, digits, - and _ (no spaces or /)`;
+  if (p.length < 16) return `ADMIN_PATH "${logSafe(p, 70)}" is too short (${p.length} characters, needs 16+) — e.g. ${p.slice(0, 20)}-${crypto.randomBytes(5).toString('hex')}  or run: npm run admin -- path ${p.slice(0, 20)}`;
+  if (p.length > 64) return 'ADMIN_PATH is too long (max 64 characters)';
+  if (/^(admin|administrator|dashboard|login|panel|console|backend|manage|wp-admin)[-_]?\d*$/i.test(p)) return `ADMIN_PATH "${p}" is too easy to guess`;
+  return '';
+}
+let warnedPath = false;
 export function adminPath() {
-  const p = env('ADMIN_PATH').replace(/^\/+|\/+$/g, '');
-  return /^[A-Za-z0-9_-]{16,64}$/.test(p) ? p : '';
+  const raw = env('ADMIN_PATH');
+  const problem = adminPathProblem(raw);
+  if (problem) {
+    if (raw && !warnedPath) { warnedPath = true; console.warn('[panel] admin panel is OFF: ' + problem); }
+    return '';
+  }
+  return raw.trim().replace(/^\/+|\/+$/g, '');
 }
 /** True if the request came from the panel at the secret address (the panel sends it in a header). */
 export function fromAdminPanel(req) {
