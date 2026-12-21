@@ -58,11 +58,11 @@ async function main() {
     // Your own word (letters, digits, - _) plus a random part, so it is easy to recognise but not to guess.
     const word = String(rawEmail || 'console').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'console';
     const p = word + '-' + crypto.randomBytes(8).toString('hex').slice(0, Math.max(10, 16 - word.length - 1));
-    console.log(`ADMIN_PATH=${p}\n\nAdd this line to .env.local (local) and to Vercel → Settings → Environment Variables (live).`);
+    console.log(`ADMIN_PATH=${p}\n\nAdd this line to .env and to Vercel → Settings → Environment Variables (live).`);
     console.log(`The admin panel will then be at  https://<your-site>/${p}/  — bookmark it and keep it private.`);
     return;
   }
-  if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is not set (add it to .env.local or the command line).');
+  if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is not set (add it to .env or the command line).');
   const admins = (await db()).collection('admins');
   const target = process.env.MONGODB_URI.replace(/\/\/[^@]*@/, '//***@');
 

@@ -164,7 +164,7 @@ async function dispatchDue() {
 /* ---------- Start / stop ---------- */
 const { errors, warnings } = checkConfig();
 if (errors.length) {
-  console.error('Cannot start:\n  - ' + errors.join('\n  - ') + `\nFix ${PROD ? 'the environment file (/etc/aiaccounting/aiaccounting.env)' : '.env.local'} and start again.`);
+  console.error('Cannot start:\n  - ' + errors.join('\n  - ') + `\nFix ${PROD ? 'the environment file (/etc/aiaccounting/aiaccounting.env)' : '.env'} and start again.`);
   process.exit(1);
 }
 

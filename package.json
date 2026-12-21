@@ -5,14 +5,14 @@
   "description": "AI for Accountants course page + admin panel. Static site, Node API and MongoDB; runs on a VPS behind Nginx.",
   "type": "module",
   "scripts": {
-    "start": "node scripts/server.mjs",
-    "dev": "node --watch-path=api --watch-path=scripts --watch-preserve-output --env-file-if-exists=.env.local scripts/dev-server.mjs",
-    "test:api": "node --env-file-if-exists=.env.local scripts/api-test.mjs",
-    "admin": "node --env-file-if-exists=.env.local scripts/admin.mjs",
-    "test:integrations": "node --env-file-if-exists=.env.local scripts/integration-test.mjs",
-    "webhook:receiver": "node --env-file-if-exists=.env.local scripts/webhook-receiver.mjs",
-    "migrate:leads": "node --env-file-if-exists=.env.local scripts/migrate-leads.mjs",
-    "test:prompts": "node --env-file-if-exists=.env.local scripts/prompt-test.mjs"
+    "start": "node --env-file-if-exists=.env scripts/server.mjs",
+    "dev": "node --watch-path=api --watch-path=scripts --watch-preserve-output --env-file-if-exists=.env.local --env-file-if-exists=.envscripts/dev-server.mjs",
+    "test:api": "node --env-file-if-exists=.env.local --env-file-if-exists=.envscripts/api-test.mjs",
+    "admin": "node --env-file-if-exists=.env.local --env-file-if-exists=.envscripts/admin.mjs",
+    "test:integrations": "node --env-file-if-exists=.env.local --env-file-if-exists=.envscripts/integration-test.mjs",
+    "webhook:receiver": "node --env-file-if-exists=.env.local --env-file-if-exists=.envscripts/webhook-receiver.mjs",
+    "migrate:leads": "node --env-file-if-exists=.env.local --env-file-if-exists=.envscripts/migrate-leads.mjs",
+    "test:prompts": "node --env-file-if-exists=.env.local --env-file-if-exists=.envscripts/prompt-test.mjs"
   },
   "engines": {
     "node": ">=20.19"
