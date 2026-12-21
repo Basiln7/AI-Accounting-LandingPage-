@@ -239,3 +239,26 @@ code { background: var(--paper); padding: 1px 6px; border-radius: 4px; }
 .history li { display: grid; gap: 2px; }
 .history li span { color: var(--muted); font-size: 13px; }
 .history q { font-size: 13px; overflow-wrap: anywhere; }
+
+/* Prompt pages */
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 760px) { .grid3 { grid-template-columns: 1fr; } }
+.dialog--wide form[data-prompt-form] { display: grid; gap: 14px; }
+.slug-field { display: flex; align-items: center; gap: 2px; background: var(--paper); border: 2px solid var(--ink); border-radius: 10px; padding-left: 10px; font-weight: 600; color: var(--muted); overflow: hidden; }
+.slug-field__origin { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; font-size: 13px; }
+.slug-field input { border: 0 !important; border-radius: 0 !important; box-shadow: none !important; padding-left: 2px !important; }
+.prompt-cell { display: grid; gap: 2px; min-width: 0; }
+.prompt-cell a { font-weight: 800; }
+.prompt-cell small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 340px; }
+.num { font-variant-numeric: tabular-nums; font-weight: 700; }
+.upload-btn { cursor: pointer; }
+.upload-progress { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; font-weight: 700; }
+.upload-progress progress { flex: 1; height: 14px; accent-color: var(--blue); }
+.videos { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin-bottom: 30px; }
+.video-card { background: var(--white); border: var(--border); border-radius: var(--radius); box-shadow: 4px 4px 0 var(--ink); overflow: hidden; display: grid; }
+.video-card video { width: 100%; aspect-ratio: 16 / 9; background: #000; display: block; border-bottom: var(--border); }
+.video-card__body { padding: 12px 14px; display: grid; gap: 6px; }
+.video-card__name { font-weight: 800; overflow-wrap: anywhere; }
+.video-card__meta { color: var(--muted); font-size: 13px; }
+.video-card__actions { display: flex; gap: 8px; }
+.empty--card { background: var(--white); border: var(--border); border-radius: var(--radius); }

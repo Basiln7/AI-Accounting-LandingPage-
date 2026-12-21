@@ -35,6 +35,8 @@ RestrictNamespaces=true
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 CapabilityBoundingSet=
 UMask=0077
+# The only folder the app may write to: uploaded ad videos (UPLOAD_DIR)
+ReadWritePaths=/var/lib/aiaccounting/uploads
 
 [Install]
 WantedBy=multi-user.target

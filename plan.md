@@ -1,3 +1,76 @@
+# Feature: Prompt pages with a video ad (planned and built 2026-12-21) ✅
+
+**Goal:** an ad on Instagram or Facebook links to a page such as `https://<domain>/prompt1`. A company video plays first in a pop-up, with a countdown ("Skip in 5"). When the countdown ends, the visitor can skip, and the prompt appears in a highlighted box with a **Copy** button. Everything is managed from the admin panel.
+
+## What the admin can do (new "Prompts" tab)
+| Field | Rules |
+|---|---|
+| Page address | `/<name>`, e.g. `prompt1`. Lowercase letters, digits and `-`, 2–60 characters. It must be unique and must not clash with the site's own addresses (`api`, `assets`, `css`, `js`, `admin`, the admin panel's address…). |
+| Title | Shown at the top of the page (e.g. "ChatGPT prompt for bank reconciliation") |
+| Short description | Optional line under the title |
+| Prompt | The text to copy, up to 20,000 characters. Line breaks are kept. |
+| Ad video | Picked from the **video library**: upload once, use on many pages. "No video" means the prompt shows straight away. |
+| Skip time | 0–60 seconds, **default 5** |
+| Copy box position | **Top** (right under the title) or **Bottom** (after the video and description). On phones a "Copy prompt" bar also stays at the bottom of the screen. |
+| Published | Turned off → the address shows the normal 404 page |
+| Statistics (read-only) | Views, videos skipped or finished, and copies, per page: shows which ad and prompt works |
+
+**Video library:** upload MP4 or WebM (up to 200 MB; the limit is configurable), see size and which pages use each video, and delete. A video in use can't be deleted until those pages use another one.
+
+## What the visitor sees on `/<name>`
+1. The page in the site's own brand: logo, blue, yellow and black, the same fonts.
+2. A pop-up plays the company video (muted autoplay, which phones allow, plus a "Tap for sound" button). A countdown on the button reads **"Skip in 5…"**, then **"Skip ✕"**. The pop-up also closes on its own when the video ends.
+3. The prompt appears in a highlighted **yellow box** with a big **Copy prompt** button. After copying it shows "Copied ✓", with a fallback for older phones.
+4. A "Learn AI for accounting → Join the course" button goes to the course page and **keeps the ad's UTM tags**, so enquiries from the prompt page are credited to that ad. If the ad had none, it adds `utm_content=prompt-<name>`.
+
+## How it is built (and kept secure)
+- **The skip time is enforced by the server, not just the browser.** The page first gets only the title and video, plus a signed ticket with the time it was issued (HMAC with `SESSION_SECRET`). The prompt text is sent only when the ticket is at least the skip time old, so it can't be read from the page source or by skipping the countdown in DevTools. Tickets expire after 2 hours.
+- **API:**
+  - `GET /api/prompt?slug=` and `POST /api/prompt?slug=&action=unlock|copy` are public.
+  - `/api/prompts` (create, list, edit, delete) is admin only.
+  - `/api/videos` (upload, list, delete) is admin only, and needs the same CSRF header as the rest of the admin API.
+- **Uploads:**
+  - Sent as a raw stream (not held in memory), with a size limit.
+  - The file type is checked from its first bytes (MP4 `ftyp`, WebM EBML), not from its name.
+  - Saved under a random id in `UPLOAD_DIR`, outside the website folder (`/var/lib/aiaccounting/uploads` on the VPS).
+- **Video playback:** `/media/<id>.mp4|webm` with HTTP Range support (needed for seeking and for iPhones), `nosniff`, and long caching.
+- **Prompt text** is always shown as plain text (`textContent`), never as HTML.
+- **Routing:** `/<name>` is handled after the public files and the admin panel. An unknown or unpublished name gives the same 404 as before.
+- **VPS:**
+  - Nginx allows large bodies only on `/api/videos`, with request buffering off; everywhere else stays at 32 KB.
+  - systemd may write only to the upload folder.
+  - The guide adds a backup of the upload folder.
+- **Tests:** API tests for create, edit, delete and validation, the early-unlock refusal, upload type checks and Range requests, plus a browser test of the full visitor flow.
+
+**Result:**
+- `npm run test:prompts` passes 57 of 57 checks, covering:
+  - permissions and CSRF;
+  - HTML disguised as `.mp4`, `.mov` and tiny files are refused, and file names are cleaned;
+  - Range requests (206/416) and path tricks;
+  - reserved addresses, the admin-panel address and NoSQL operators are refused;
+  - an unlock before the skip time gets 425, and forged or other-page tickets are refused;
+  - statistics, hiding a page, and the "video in use" rule.
+- Browser test:
+  - the video autoplays with the countdown, Skip appears after the set time, the prompt is revealed, and Copy works;
+  - the course link keeps the ad's UTM tags;
+  - the admin tab lists pages and videos, and saving from the edit dialog works;
+  - hiding the pop-up through DevTools still leaves the prompt locked.
+- The existing suites still pass: API (49) and integrations (87).
+
+**QA pass (senior tester, 2026-12-21):** 49 more edge-case checks, plus phone, desktop, keyboard, production-server and admin UI tests. 8 bugs were found and fixed:
+- skip time 0 hid the video;
+- an empty skip field saved 0;
+- a visitor got stuck when the page was hidden mid-view;
+- a short video froze on its last frame;
+- the admin address field had an invalid pattern;
+- the `.mov` message was unclear;
+- oversized videos were uploaded in full before being refused;
+- small videos showed as "0.0 MB".
+
+The full report and a manual checklist are in [docs/PROMPT-PAGES-TESTING.md](docs/PROMPT-PAGES-TESTING.md).
+
+---
+
 # Security review and fix plan
 
 Scope: the landing page, the admin panel, every `/api` endpoint, the webhook sender, the local dev server and the deployment config. Method: I read all the server and browser code, ran `npm audit`, and ran 49 automated attacks (`attack.mjs`) against a local test copy with a throwaway database. Production was not touched.

@@ -116,6 +116,7 @@ The app runs as its own locked-down user, `aiaccounting`, from `/srv/aiaccountin
 ```bash
 sudo useradd --system --create-home --home-dir /var/lib/aiaccounting --shell /usr/sbin/nologin aiaccounting
 sudo mkdir -p /srv/aiaccounting && sudo chown aiaccounting:aiaccounting /srv/aiaccounting
+sudo install -d -o aiaccounting -g aiaccounting -m 700 /var/lib/aiaccounting/uploads   # ad videos for prompt pages
 sudo -u aiaccounting git clone https://github.com/Basiln7/AI-Accounting-LandingPage-.git /srv/aiaccounting
 cd /srv/aiaccounting && sudo -u aiaccounting npm ci --omit=dev
 sudo chmod +x deploy/*.sh
@@ -196,7 +197,7 @@ sudo systemctl enable --now aiaccounting-backup.timer
 sudo systemctl start aiaccounting-backup.service && sudo ls -lh /var/backups/aiaccounting   # first backup now
 ```
 
-Backups are kept for 14 days in `/var/backups/aiaccounting`. **Copy them off the server too** (e.g. weekly with `rclone` to Google Drive or Backblaze B2, or download them with `scp`). A backup that only exists on the same server is lost along with that server.
+Backups are kept for 14 days in `/var/backups/aiaccounting`. Uploaded ad videos are copied to `/var/backups/aiaccounting/uploads`. **Copy them off the server too** (e.g. weekly with `rclone` to Google Drive or Backblaze B2, or download them with `scp`). A backup that only exists on the same server is lost along with that server.
 
 ## 10. Create your admin login, with two-step login
 

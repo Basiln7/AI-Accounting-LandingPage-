@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=DM+Sans:opsz,wght@9..40,400..800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="admin.css?v=7" />
+  <link rel="stylesheet" href="admin.css?v=8" />
 </head>
 <body>
 
@@ -37,6 +37,7 @@
       <nav class="tabs" role="tablist" aria-label="Admin sections">
         <button role="tab" aria-selected="true" aria-controls="panel-leads" id="tab-leads" data-tab="leads">Enquiries <span class="badge" data-new-count>0</span></button>
         <button role="tab" aria-selected="false" aria-controls="panel-settings" id="tab-settings" data-tab="settings">Site settings</button>
+        <button role="tab" aria-selected="false" aria-controls="panel-prompts" id="tab-prompts" data-tab="prompts">Prompts</button>
         <button role="tab" aria-selected="false" aria-controls="panel-integrations" id="tab-integrations" data-tab="integrations">Integrations</button>
       </nav>
       <div class="topbar__user">
@@ -118,6 +119,36 @@
       </form>
     </section>
 
+    <!-- PROMPTS -->
+    <section class="panel" id="panel-prompts" role="tabpanel" aria-labelledby="tab-prompts" data-panel="prompts" hidden>
+      <div class="card int-intro">
+        <div>
+          <h2>Prompt pages for your ads</h2>
+          <p class="muted">Each prompt gets its own page, like <code><span data-origin></span>/prompt1</code>. Use that link in an Instagram or Facebook ad. Visitors first see your video, with a countdown before they can skip. Then the prompt appears in a yellow box with a <strong>Copy</strong> button.</p>
+        </div>
+        <button class="btn btn--yellow" type="button" data-prompt-add>+ New prompt page</button>
+      </div>
+
+      <h2 class="section-title">Prompt pages</h2>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Page</th><th>Video</th><th>Skip</th><th>Views</th><th>Watched</th><th>Copies</th><th>Live</th><th><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody data-prompts></tbody>
+        </table>
+        <p class="empty" data-prompts-empty hidden>No prompt pages yet. Press <strong>+ New prompt page</strong> to make your first one.</p>
+      </div>
+      <p class="count"><strong>Watched</strong> counts visitors who reached the prompt, after the video or by skipping it.</p>
+
+      <div class="toolbar toolbar--log">
+        <h2 class="section-title">Video library</h2>
+        <span class="spacer"></span>
+        <label class="btn btn--yellow btn--sm upload-btn">⬆ Upload video<input type="file" accept="video/mp4,video/webm,.mp4,.webm" data-video-file hidden /></label>
+      </div>
+      <div class="upload-progress" data-upload hidden><span data-upload-name></span><progress max="1" value="0" data-upload-bar></progress><span data-upload-pct></span></div>
+      <div class="videos" data-videos></div>
+      <p class="empty empty--card" data-videos-empty hidden>No videos yet. Upload an MP4 (best: H.264, 720p, under 50 MB, so it starts fast on phones).</p>
+    </section>
+
     <!-- INTEGRATIONS -->
     <section class="panel" id="panel-integrations" role="tabpanel" aria-labelledby="tab-integrations" data-panel="integrations" hidden>
       <div class="card int-intro">
@@ -171,6 +202,36 @@
     </form>
   </dialog>
 
+  <!-- Add / edit prompt page -->
+  <dialog class="dialog dialog--wide" data-prompt-dialog aria-labelledby="prompt-title">
+    <form method="dialog" class="dialog__close-form"><button class="dialog__x" aria-label="Close">×</button></form>
+    <form data-prompt-form novalidate>
+      <h2 id="prompt-title" data-prompt-title>New prompt page</h2>
+      <div class="grid2">
+        <label class="field"><span>Page address</span>
+          <span class="slug-field"><span class="slug-field__origin" data-origin></span>/<input name="slug" maxlength="60" required placeholder="prompt1" pattern="[a-z0-9][a-z0-9\-]*[a-z0-9]" autocapitalize="off" spellcheck="false" /></span>
+        </label>
+        <label class="field"><span>Title <small>(big heading on the page)</small></span><input name="title" maxlength="140" required placeholder="ChatGPT prompt for bank reconciliation" /></label>
+      </div>
+      <label class="field"><span>Short description <small>(optional)</small></span><input name="description" maxlength="400" placeholder="Paste your bank statement and ledger: AI finds what doesn't match." /></label>
+      <label class="field"><span>Prompt <small data-prompt-count>0 / 20,000</small></span><textarea name="prompt" rows="9" maxlength="20000" required placeholder="Paste the prompt here. Line breaks are kept."></textarea></label>
+      <div class="grid3">
+        <label class="field"><span>Ad video</span><select name="video_id" data-prompt-video></select></label>
+        <label class="field"><span>Skip after <small>(seconds)</small></span><input name="skip_seconds" type="number" min="0" max="60" step="1" value="5" required /></label>
+        <label class="field"><span>Copy box position</span>
+          <select name="copy_position"><option value="top">Top, under the title</option><option value="bottom">Bottom, after the course info</option></select>
+        </label>
+      </div>
+      <label class="check"><input type="checkbox" name="published" checked /> <span>Live (when off, the page shows "not found")</span></label>
+      <p class="msg msg--error" data-prompt-msg role="alert"></p>
+      <div class="dialog__actions">
+        <a class="btn btn--sm" data-prompt-open target="_blank" rel="noopener" hidden>Open page ↗</a>
+        <span class="spacer"></span>
+        <button class="btn btn--yellow" type="submit">Save</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Signing secret (shown once) -->
   <dialog class="dialog" data-secret-dialog aria-labelledby="secret-title">
     <h2 id="secret-title">Copy the signing secret</h2>
@@ -217,7 +278,7 @@
   <div class="toast" data-toast role="status" aria-live="polite"></div>
 
   <script src="../js/config.js?v=13"></script>
-  <script src="../js/store.js?v=15"></script>
-  <script src="admin.js?v=10"></script>
+  <script src="../js/store.js?v=16"></script>
+  <script src="admin.js?v=12"></script>
 </body>
 </html>

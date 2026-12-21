@@ -23,6 +23,8 @@ Browser ──► Vercel (static files + 3 serverless functions in /api) ──�
 
 **One lead per person, with its ad source:** a repeat enquiry from the same phone number (in any format) updates the existing lead and adds to its history, instead of creating a duplicate. Every lead records which ad, post or link first brought the person and which brought them back: UTM tags, Google/Meta/Microsoft/TikTok/LinkedIn click IDs and the referring site, sorted into channels such as *Paid Social* or *Organic Search*. See **[docs/AD-TRACKING.md](docs/AD-TRACKING.md)**, which includes ready-to-paste link tags for Meta ads, Google Ads, WhatsApp and QR codes.
 
+**Prompt pages for ads:** in **Admin → Prompts**, create pages such as `/prompt1` that you can link from an Instagram or Facebook ad. A video from the library plays first, with a "Skip in 5" countdown that you set per page. The server releases the prompt only once that time has passed. The prompt then appears in a yellow box with a Copy button. Each page shows views, watched and copies. Videos are uploaded in the same tab (MP4/WebM, up to `MAX_VIDEO_MB`, default 200) and stored in `UPLOAD_DIR`. Test: `npm run test:prompts`.
+
 **Integrations (LMS, CRM, any other software):** every enquiry and every change in the admin panel becomes an **event** (`lead.created`, `lead.updated`, `student.enrolled`, `lead.deleted`). Events are stored in MongoDB first (an *outbox*), then sent as **signed webhooks** to every destination added under **Admin → Integrations**. Failed sends are retried with backoff for about two days, and nothing is lost if a destination is down. Marking someone **Enrolled** is the signal for an LMS to create the student's account, and every new enquiry can go to a CRM as a lead. The full guide, with payloads, signature checking and ready-made recipes, is in **[docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)**.
 
 **Security:**
@@ -113,6 +115,7 @@ npm install
 cp .env.example .env.local   # then fill in the values
 npm run admin -- add you@example.com   # create a local admin
 npm run dev                  # http://localhost:5188  (it prints the admin address, from ADMIN_PATH in .env.local)
+                             # restarts by itself when a file in api/ or scripts/ changes
 npm run test:api             # 39 end-to-end API checks (cleans up after itself)
 ```
 

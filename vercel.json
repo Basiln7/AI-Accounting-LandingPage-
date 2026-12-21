@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
     "api/panel.js": {
-      "includeFiles": "api/_admin/**"
+      "includeFiles": "api/{_admin,_prompt}/**"
     }
   },
   "crons": [

@@ -80,6 +80,32 @@
       test: (id) => request('POST', 'integrations?action=test&id=' + encodeURIComponent(id)),
       retry: (id) => request('POST', 'integrations?action=retry' + (id ? '&id=' + encodeURIComponent(id) : '')),
       run: () => request('POST', 'integrations?action=run')
+    },
+    // Prompt pages (/<slug>) and their ad videos (admin only)
+    prompts: {
+      list: () => request('GET', 'prompts'),
+      create: (d) => request('POST', 'prompts', d),
+      update: (id, patch) => request('PATCH', 'prompts?id=' + encodeURIComponent(id), patch),
+      remove: (id) => request('DELETE', 'prompts?id=' + encodeURIComponent(id))
+    },
+    videos: {
+      remove: (id) => request('DELETE', 'videos?id=' + encodeURIComponent(id)),
+      // XMLHttpRequest instead of fetch: it reports upload progress
+      upload: (file, onProgress) => new Promise((resolve, reject) => {
+        const x = new XMLHttpRequest();
+        x.open('POST', '/api/videos?name=' + encodeURIComponent(file.name));
+        x.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+        x.setRequestHeader('X-Requested-With', 'fetch');
+        x.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
+        x.onload = () => {
+          let d = null; try { d = JSON.parse(x.responseText); } catch (e) { /* not JSON */ }
+          if (x.status >= 200 && x.status < 300) return resolve(d);
+          if (x.status === 401) document.dispatchEvent(new CustomEvent('store:unauthorized'));
+          reject(new Error((d && d.error) || (x.status === 413 ? 'The video is too large.' : 'Upload failed (' + x.status + ').')));
+        };
+        x.onerror = () => reject(new Error('Upload failed. Check your connection and try again.'));
+        x.send(file);
+      })
     }
   };
 

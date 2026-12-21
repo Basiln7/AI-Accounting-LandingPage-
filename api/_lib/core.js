@@ -82,7 +82,7 @@ export function send(res, status, body, headers = {}) {
 }
 
 const MAX_BODY = 16 * 1024;
-export async function readJson(req) {
+export async function readJson(req, maxBytes = MAX_BODY) {
   // On Vercel req.body may already be parsed; locally we read the stream.
   if (req.body !== undefined && req.body !== null && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body;
   let raw = '';
@@ -91,10 +91,10 @@ export async function readJson(req) {
   else {
     for await (const chunk of req) {
       raw += chunk;
-      if (raw.length > MAX_BODY) throw new HttpError(413, 'Request too large.');
+      if (raw.length > maxBytes) throw new HttpError(413, 'Request too large.');
     }
   }
-  if (raw.length > MAX_BODY) throw new HttpError(413, 'Request too large.');
+  if (raw.length > maxBytes) throw new HttpError(413, 'Request too large.');
   if (!raw) return {};
   try {
     const v = JSON.parse(raw);

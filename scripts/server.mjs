@@ -113,6 +113,9 @@ const server = http.createServer(async (req, res) => {
       return await mod.default(req, res);
     }
 
+    // Uploaded ad videos
+    if (pathname.startsWith('/media/')) return await (await apiModule('media')).default(req, res);
+
     // Public files
     const rel = publicPath(pathname);
     if (!rel || (req.method !== 'GET' && req.method !== 'HEAD')) return await panel(req, res);

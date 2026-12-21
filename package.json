@@ -6,12 +6,13 @@
   "type": "module",
   "scripts": {
     "start": "node scripts/server.mjs",
-    "dev": "node --env-file-if-exists=.env.local scripts/dev-server.mjs",
+    "dev": "node --watch-path=api --watch-path=scripts --watch-preserve-output --env-file-if-exists=.env.local scripts/dev-server.mjs",
     "test:api": "node --env-file-if-exists=.env.local scripts/api-test.mjs",
     "admin": "node --env-file-if-exists=.env.local scripts/admin.mjs",
     "test:integrations": "node --env-file-if-exists=.env.local scripts/integration-test.mjs",
     "webhook:receiver": "node --env-file-if-exists=.env.local scripts/webhook-receiver.mjs",
-    "migrate:leads": "node --env-file-if-exists=.env.local scripts/migrate-leads.mjs"
+    "migrate:leads": "node --env-file-if-exists=.env.local scripts/migrate-leads.mjs",
+    "test:prompts": "node --env-file-if-exists=.env.local scripts/prompt-test.mjs"
   },
   "engines": {
     "node": ">=20.19"

@@ -9,8 +9,10 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { adminPath } from './_lib/core.js';
+import { SLUG_RE, publishedPrompt } from './_lib/prompts.js';
 
 const DIR = path.join(process.cwd(), 'api', '_admin');
+const PROMPT_PAGE = path.join(process.cwd(), 'api', '_prompt', 'index.html');
 const FILES = { '': 'index.html', 'index.html': 'index.html', 'admin.js': 'admin.js', 'admin.css': 'admin.css' };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 
@@ -27,12 +29,35 @@ function notFound(res) {
   res.end(NOT_FOUND);
 }
 
+/** /<slug> → a published prompt page (see api/prompt.js); anything else → 404. */
+async function promptPage(req, res, p, url) {
+  const asked = p.replace(/\/$/, '');
+  const slug = asked.toLowerCase();            // /Prompt1 (typed from an ad) → /prompt1
+  if (!SLUG_RE.test(slug)) return notFound(res);
+  let page = null;
+  try { page = await publishedPrompt(slug); } catch (e) { console.error('[panel] prompt lookup failed:', e.message); }
+  if (!page) return notFound(res);
+  if (p.endsWith('/') || asked !== slug) {
+    // Keep the ad's UTM tags when tidying the address
+    const q = new URLSearchParams(url.search); q.delete('p');
+    const qs = q.toString();
+    res.statusCode = 308; res.setHeader('Location', '/' + slug + (qs ? '?' + qs : '')); return res.end();
+  }
+  let body;
+  try { body = await fs.readFile(PROMPT_PAGE); } catch (e) { console.error('[panel] prompt page template missing'); return notFound(res); }
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.end(req.method === 'HEAD' ? undefined : body);
+}
+
 export default async function panel(req, res) {
   const url = new URL(req.url, 'http://x');
   // Vercel passes the original path as ?p=…; the local dev server calls this with the path itself.
   const p = (url.searchParams.get('p') ?? url.pathname).replace(/^\/+/, '');
   const secret = adminPath();
-  if (!secret || (req.method !== 'GET' && req.method !== 'HEAD')) return notFound(res);
+  if (req.method !== 'GET' && req.method !== 'HEAD') return notFound(res);
+  if (!secret || (p !== secret && !p.startsWith(secret + '/'))) return promptPage(req, res, p, url);
   if (p === secret) { res.statusCode = 308; res.setHeader('Location', '/' + secret + '/'); return res.end(); }
   if (!p.startsWith(secret + '/')) return notFound(res);
 
