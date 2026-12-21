@@ -166,8 +166,10 @@
       return;
     }
     document.title = data.title + ' — The Ai Accounting';
+    const ml = /[\u0D00-\u0D7F]/;   // Malayalam letters: taller, need their own spacing (see .has-ml)
     $('[data-title]').textContent = data.title;
-    if (data.description) { $('[data-desc]').textContent = data.description; $('[data-desc]').hidden = false; }
+    $('[data-title]').classList.toggle('has-ml', ml.test(data.title));
+    if (data.description) { $('[data-desc]').textContent = data.description; $('[data-desc]').hidden = false; $('[data-desc]').classList.toggle('has-ml', ml.test(data.description)); }
     $('[data-slot="' + (data.copy_position === 'bottom' ? 'bottom' : 'top') + '"]').append(box);
     if (data.video) showAd();
     else if (typeof data.prompt === 'string') reveal(data.prompt);

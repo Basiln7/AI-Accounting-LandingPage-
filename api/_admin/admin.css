@@ -259,6 +259,12 @@ code { background: var(--paper); padding: 1px 6px; border-radius: 4px; }
 .video-card video { width: 100%; aspect-ratio: 16 / 9; background: #000; display: block; border-bottom: var(--border); }
 .video-card__body { padding: 12px 14px; display: grid; gap: 6px; }
 .video-card__name { font-weight: 800; overflow-wrap: anywhere; }
+.video-label-field { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; }
+.video-label-field input { width: 150px; padding: 8px 10px; border: var(--border); border-radius: 10px; font: inherit; font-weight: 600; }
+.video-card__rename { display: flex; gap: 6px; }
+.video-card__rename input { flex: 1; min-width: 0; padding: 7px 10px; border: var(--border); border-radius: 10px; font: inherit; font-weight: 800; }
+.video-card__file { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+@media (max-width: 700px) { .video-label-field { width: 100%; } .video-label-field input { flex: 1; width: auto; } }
 .video-card__meta { color: var(--muted); font-size: 13px; }
 .video-card__actions { display: flex; gap: 8px; }
 .empty--card { background: var(--white); border: var(--border); border-radius: var(--radius); }

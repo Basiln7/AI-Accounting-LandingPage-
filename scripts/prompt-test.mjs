@@ -60,6 +60,28 @@ const video = r.data?.video;
 check('valid MP4 uploaded', r.status === 201 && !!video, r.status + ' ' + r.text.slice(0, 120));
 check('file name cleaned (no path or HTML)', video && !/[\/<>]/.test(video.name), video?.name);
 
+// --- Video names ("Ad 1")
+r = await call('PATCH', '/api/videos?id=' + video.id, { label: 'Ad 1' });
+check('video renamed to "Ad 1"', r.status === 200 && r.data.video.name === 'Ad 1' && r.data.video.file_name === video.name, r.status + ' ' + r.text.slice(0, 120));
+r = await call('PATCH', '/api/videos?id=' + video.id, { label: '<b>Ad</b> "2" ' + 'x'.repeat(100) });
+check('video name: no HTML, max 60 characters', r.status === 200 && !/[<>"]/.test(r.data.video.name) && r.data.video.name.length <= 60, r.data?.video?.name);
+r = await call('PATCH', '/api/videos?id=' + video.id, { label: { $set: 'x' } });
+check('video name must be text', r.status === 400, r.status);
+r = await call('PATCH', '/api/videos?id=' + video.id, { label: 'പരസ്യം 1' });
+check('Malayalam video name kept', r.data?.video?.name === 'പരസ്യം 1', r.data?.video?.name);
+r = await call('PATCH', '/api/videos?id=' + video.id, { label: '' });
+check('empty name → file name shown again', r.status === 200 && r.data.video.name === video.name && r.data.video.label === '', r.data?.video?.name);
+r = await call('PATCH', '/api/videos?id=000000000000000000000000', { label: 'x' });
+check('rename missing video → 404', r.status === 404, r.status);
+r = await call('PATCH', '/api/videos?id=' + video.id, { label: 'x' }, { auth: false });
+check('rename needs login', r.status === 401, r.status);
+r = await upload(videoBuf, 'video/mp4', 'second.mp4', {}).then(async (x) => x);
+const second = r.data?.video;
+r = await call('POST', '/api/videos?name=third.mp4&label=' + encodeURIComponent('Ad 2'), undefined, { raw: videoBuf, headers: { 'Content-Type': 'video/mp4' } });
+check('upload with a name', r.status === 201 && r.data.video.name === 'Ad 2' && r.data.video.file_name === 'third.mp4', r.status + ' ' + r.data?.video?.name);
+for (const v of [second, r.data?.video]) if (v) await call('DELETE', '/api/videos?id=' + v.id);
+await call('PATCH', '/api/videos?id=' + video.id, { label: 'Ad 1' });
+
 // --- Video playback with Range
 r = await call('GET', video.url, undefined, { auth: false });
 check('video plays publicly with the right type', r.status === 200 && r.res.headers.get('content-type') === 'video/mp4' && Number(r.res.headers.get('content-length')) === videoBuf.length, r.status + ' ' + r.res.headers.get('content-type'));
@@ -138,6 +160,7 @@ r = await call('GET', '/api/prompts');
 const statsA = r.data?.prompts?.find((p) => p.slug === slugA)?.stats;
 check('statistics: 1 view, 1 unlock, 1 copy', statsA && statsA.views === 1 && statsA.unlocks === 1 && statsA.copies === 1, JSON.stringify(statsA));
 check('library shows where the video is used', r.data?.videos?.find((v) => v.id === video.id)?.used_by.includes(slugA));
+check('library shows the video name', r.data?.videos?.find((v) => v.id === video.id)?.name === 'Ad 1');
 r = await call('PATCH', '/api/prompts?id=' + page.id, { published: false });
 check('page can be hidden', r.status === 200 && r.data.prompt.published === false, r.status);
 r = await call('GET', '/' + slugA, undefined, { auth: false });

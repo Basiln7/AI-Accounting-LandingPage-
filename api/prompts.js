@@ -15,7 +15,8 @@ const toClient = (p) => ({
   created_at: iso(p.created_at), updated_at: iso(p.updated_at)
 });
 export const videoToClient = (v, usedBy = []) => ({
-  id: String(v._id), name: v.original_name, type: v.mime, size: v.size, url: videoUrl(v), created_at: iso(v.created_at), used_by: usedBy
+  // name: the admin's own name for the ad (e.g. "Ad 1"), or the file name when none was given
+  id: String(v._id), name: v.label || v.original_name, label: v.label || '', file_name: v.original_name, type: v.mime, size: v.size, url: videoUrl(v), created_at: iso(v.created_at), used_by: usedBy
 });
 
 async function assertVideo(d, videoId) {

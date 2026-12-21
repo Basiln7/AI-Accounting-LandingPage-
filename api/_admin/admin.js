@@ -611,8 +611,21 @@
         try { await V.remove(v.id); toast('Video deleted'); loadPrompts(); } catch (err) { toast(err.message, true); }
       });
       const preview = el('video', { src: v.url, preload: 'metadata', controls: '', playsinline: '' });
+      // The video's name (e.g. "Ad 1"): edit in place, saved with Enter or the Save button
+      const nameIn = el('input', { type: 'text', maxlength: '60', placeholder: 'Name, e.g. Ad 1', 'aria-label': 'Video name' });
+      nameIn.value = v.label;
+      const saveName = el('button', { class: 'btn btn--sm', type: 'button', text: 'Save' });
+      saveName.hidden = true;
+      nameIn.addEventListener('input', () => { saveName.hidden = nameIn.value.trim() === v.label; });
+      const doRename = () => busy(saveName, async () => {
+        try { await V.rename(v.id, nameIn.value.trim()); toast(nameIn.value.trim() ? 'Video renamed to "' + nameIn.value.trim() + '"' : 'Name removed: the file name is shown'); loadPrompts(); }
+        catch (err) { toast(err.message, true); }
+      });
+      saveName.addEventListener('click', doRename);
+      nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!saveName.hidden) doRename(); } });
       return el('div', { class: 'video-card' }, [preview, el('div', { class: 'video-card__body' }, [
-        el('span', { class: 'video-card__name', text: v.name }),
+        el('div', { class: 'video-card__rename' }, [nameIn, saveName]),
+        el('span', { class: 'video-card__file', text: 'File: ' + v.file_name }),
         el('span', { class: 'video-card__meta', text: mb(v.size) + ' · ' + (v.used_by.length ? 'used on /' + v.used_by.join(', /') : 'not used yet') }),
         el('div', { class: 'video-card__actions' }, [del])
       ])]);
@@ -693,13 +706,16 @@
     const maxMb = promptData.max_video_mb || 200;
     if (file.size > maxMb * 1048576) { toast(`The video is ${mb(file.size)}; the limit is ${maxMb} MB. Compress it (e.g. 720p) and try again.`, true); return; }
     const box = $('[data-upload]');
-    $('[data-upload-name]').textContent = file.name;
+    $('[data-upload-name]').textContent = $('[data-video-label]').value.trim() || file.name;
     box.hidden = false;
     const show = (f) => { $('[data-upload-bar]').value = f; $('[data-upload-pct]').textContent = Math.round(f * 100) + '%'; };
     show(0);
     try {
-      await V.upload(file.type ? file : new File([file], file.name, { type: /\.webm$/i.test(file.name) ? 'video/webm' : 'video/mp4' }), show);
-      toast('Video uploaded');
+      const labelIn = $('[data-video-label]');
+      const label = labelIn.value.trim();
+      await V.upload(file.type ? file : new File([file], file.name, { type: /\.webm$/i.test(file.name) ? 'video/webm' : 'video/mp4' }), show, label);
+      labelIn.value = '';
+      toast(label ? 'Video "' + label + '" uploaded' : 'Video uploaded');
       loadPrompts();
     } catch (err) { toast(err.message, true); }
     finally { box.hidden = true; }

@@ -90,10 +90,11 @@
     },
     videos: {
       remove: (id) => request('DELETE', 'videos?id=' + encodeURIComponent(id)),
+      rename: (id, label) => request('PATCH', 'videos?id=' + encodeURIComponent(id), { label }),
       // XMLHttpRequest instead of fetch: it reports upload progress
-      upload: (file, onProgress) => new Promise((resolve, reject) => {
+      upload: (file, onProgress, label = '') => new Promise((resolve, reject) => {
         const x = new XMLHttpRequest();
-        x.open('POST', '/api/videos?name=' + encodeURIComponent(file.name));
+        x.open('POST', '/api/videos?name=' + encodeURIComponent(file.name) + (label ? '&label=' + encodeURIComponent(label) : ''));
         x.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
         x.setRequestHeader('X-Requested-With', 'fetch');
         x.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
