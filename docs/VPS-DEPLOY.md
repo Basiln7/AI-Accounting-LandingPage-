@@ -251,6 +251,23 @@ It pulls the code, installs dependencies, restarts the app, and confirms it is h
 | Restore a backup | `mongorestore --uri "<MONGODB_URI>" --gzip --archive=/var/backups/aiaccounting/<file> --drop` |
 | Change a setting | `sudo nano /etc/aiaccounting/aiaccounting.env`, then restart the app |
 
+## MongoDB in Docker: "Authentication failed"
+
+MongoDB's Docker image uses `MONGO_INITDB_ROOT_USERNAME` / `MONGO_INITDB_ROOT_PASSWORD` **only the first time** it creates its data folder. If you change the password in those settings later, the real password stays the old one, and every login fails.
+
+- **You remember the first password:** use it.
+- **You don't:** from the website folder, run:
+  ```bash
+  bash deploy/reset-mongo-docker-password.sh
+  ```
+  The script:
+  - backs up the data;
+  - sets the admin password to the one in the container's settings;
+  - creates the website's own user `aiaccounting_app` (it can only use the `aiaccounting` database);
+  - writes the matching `MONGODB_URI` into `.env`.
+
+  MongoDB is offline for about a minute. All data is kept.
+
 ## Monitoring (recommended)
 
 Add a free uptime monitor (UptimeRobot or Better Stack) for `https://<yourdomain.com>/` that emails or messages you when the site is down.
