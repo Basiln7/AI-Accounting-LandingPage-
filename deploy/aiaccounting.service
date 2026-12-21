@@ -1,0 +1,40 @@
+# systemd service: keeps the app running, restarts it on crash and at boot.
+#   sudo cp deploy/aiaccounting.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#   sudo systemctl enable --now aiaccounting
+#   logs: sudo journalctl -u aiaccounting -f
+[Unit]
+Description=The Ai Accounting course site (Node)
+After=network-online.target mongod.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aiaccounting
+Group=aiaccounting
+WorkingDirectory=/srv/aiaccounting
+EnvironmentFile=/etc/aiaccounting/aiaccounting.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node scripts/server.mjs
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+MemoryMax=512M
+
+# Hardening: the app can't change the system, read home folders or gain privileges
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictNamespaces=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

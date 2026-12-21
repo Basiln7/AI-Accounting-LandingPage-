@@ -41,7 +41,13 @@ Browser ──► Vercel (static files + 3 serverless functions in /api) ──�
 - **Full security review:** see [plan.md](plan.md) for the findings, fixes and retest results.
 - **Admin panel:** `noindex`, `no-store`, and it renders enquiry text as plain text, never as HTML.
 
-## Deploy (Vercel + MongoDB Atlas): about 15 minutes
+## Deploy on a VPS (production)
+
+The live site runs on a VPS: Nginx (HTTPS) → Node (`npm start`, `scripts/server.mjs`) → MongoDB. The full step-by-step guide, from a fresh Ubuntu server to a secure live site with backups, is **[docs/VPS-DEPLOY.md](docs/VPS-DEPLOY.md)**. The server files are in `deploy/`: the Nginx site, the systemd service, the update script `deploy.sh`, the admin helper `admin.sh` and nightly backups. The production settings file `.env.production.local` is never committed.
+
+After the first setup, updating the live site is one command on the server: `sudo /srv/aiaccounting/deploy/deploy.sh`. Manage admins with `sudo /srv/aiaccounting/deploy/admin.sh add|2fa|list|unlock …`.
+
+## Alternative: deploy on Vercel + MongoDB Atlas (about 15 minutes)
 
 ### 1. MongoDB Atlas (free)
 1. Sign up at https://www.mongodb.com/cloud/atlas/register and create a **Free** cluster. Pick the **Mumbai (ap-south-1)** region on AWS, the closest to Kerala.
@@ -137,7 +143,8 @@ Both need `ALLOW_PRIVATE_WEBHOOKS=1`, `TRUST_PROXY=1`, `ADMIN_PATH` and `CRON_SE
 | `docs/AD-TRACKING.md` | How sources are tracked, how to tag ad links, how duplicate enquiries are merged |
 | `js/attribution.js` | Remembers which ad or link brought the visitor (first and latest), sent with the form |
 | `vercel.json` | Security headers, caching, catch-all rewrite to the panel/404 function, blocks project files, daily webhook-retry cron |
-| `scripts/` | Local dev server, `admin.mjs` (manage admin logins), `migrate-leads.mjs` (one-time duplicate merge), example webhook receiver and tests (not deployed) |
+| `deploy/` | VPS: Nginx site, systemd service, deploy/admin/backup scripts (see docs/VPS-DEPLOY.md) |
+| `scripts/` | `server.mjs` (production server, `npm start`), dev server, `admin.mjs` (manage admin logins), `migrate-leads.mjs` (one-time duplicate merge), example webhook receiver and tests (not deployed) |
 | `css/styles.css` | Site styles (brand colours: `#0B2BD6`, `#FFFFFF`, `#0B0B0B`, `#FFD21F`) |
 | `assets/` | Logo, favicon and social share image |
 

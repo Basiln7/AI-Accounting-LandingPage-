@@ -1,0 +1,7 @@
+[Unit]
+Description=Back up the aiaccounting MongoDB database
+After=mongod.service
+
+[Service]
+Type=oneshot
+ExecStart=/srv/aiaccounting/deploy/backup-mongo.sh

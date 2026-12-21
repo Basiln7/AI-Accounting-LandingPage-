@@ -1,0 +1,200 @@
+// Production web server for a VPS (also used by `npm run dev`).
+//
+//   npm start            → production: HOST=127.0.0.1 PORT=3000, behind Nginx (see docs/VPS-DEPLOY.md)
+//   npm run dev          → same server with local defaults (port 5188)
+//
+// What it does, in place of Vercel:
+//   • serves ONLY the public files (index.html, robots.txt, sitemap.xml, assets/, css/, js/) — never source,
+//     config, docs, dotfiles or node_modules (allow-list, not block-list)
+//   • runs /api/<name> from api/<name>.js
+//   • everything else → api/panel.js: the admin panel at /<ADMIN_PATH>/, the 404 page for the rest
+//   • applies the security headers from vercel.json (one source of truth)
+//   • retries due webhook deliveries every few minutes by itself (no cron needed)
+//   • shuts down cleanly on SIGTERM (systemd restart / deploy) and resists slow-connection attacks
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { adminPathProblem, db, config } from '../api/_lib/core.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PROD = process.env.NODE_ENV === 'production';
+const PORT = Number(process.env.PORT) || (PROD ? 3000 : 5188);
+const HOST = process.env.HOST || '127.0.0.1';          // keep 127.0.0.1 on a VPS: only Nginx may talk to it
+const DISPATCH_MINUTES = Number(process.env.DISPATCH_EVERY_MINUTES ?? 5);
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8',
+  '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2'
+};
+// Public files only. Anything not listed here is never read from disk by the static handler.
+const PUBLIC_FILES = new Set(['index.html', 'robots.txt', 'sitemap.xml', 'favicon.ico']);
+const PUBLIC_DIRS = ['assets', 'css', 'js'];
+
+/* ---------- Start-up checks: refuse to run production with a broken or unsafe config ---------- */
+function checkConfig() {
+  const errors = [], warnings = [];
+  if (!process.env.MONGODB_URI) errors.push('MONGODB_URI is not set');
+  if ((process.env.SESSION_SECRET || '').length < 32) errors.push('SESSION_SECRET must be 32+ random characters');
+  const ap = adminPathProblem(process.env.ADMIN_PATH);
+  if (ap) warnings.push('Admin panel is OFF: ' + ap);
+  if (PROD) {
+    if (process.env.ALLOW_PRIVATE_WEBHOOKS) warnings.push('ALLOW_PRIVATE_WEBHOOKS is ignored in production');
+    if (process.env.TRUST_PROXY !== '1') warnings.push('TRUST_PROXY is not 1: behind Nginx every visitor will look like 127.0.0.1 (shared rate limits)');
+    if (HOST !== '127.0.0.1' && HOST !== '::1') warnings.push(`HOST=${HOST}: the app is reachable without Nginx — use 127.0.0.1`);
+    if (process.env.TEST_ADMIN_PASSWORD) warnings.push('TEST_ADMIN_* should not be set on the server');
+    if (process.env.REQUIRE_2FA !== '1') warnings.push('REQUIRE_2FA is off — turn it on once every admin has run: npm run admin -- 2fa <email>');
+  }
+  return { errors, warnings };
+}
+
+/* ---------- Headers from vercel.json ---------- */
+const vercel = JSON.parse(await fs.readFile(path.join(ROOT, 'vercel.json'), 'utf8'));
+const headerRules = (vercel.headers || []).map((r) => ({ re: new RegExp('^' + r.source + '$'), headers: r.headers }));
+const applyHeaders = (res, p) => headerRules.forEach((r) => { if (r.re.test(p)) r.headers.forEach((h) => res.setHeader(h.key, h.value)); });
+
+/* ---------- Static files (cached in memory in production) ---------- */
+const cache = new Map();
+async function readPublic(rel) {
+  if (PROD && cache.has(rel)) return cache.get(rel);
+  const file = path.join(ROOT, rel);
+  const stat = await fs.stat(file);
+  if (!stat.isFile()) throw Object.assign(new Error('not a file'), { code: 'ENOENT' });
+  const entry = { body: await fs.readFile(file), mtime: stat.mtime.toUTCString(), etag: `"${stat.size.toString(36)}-${stat.mtimeMs.toString(36)}"` };
+  if (PROD) cache.set(rel, entry);
+  return entry;
+}
+function publicPath(pathname) {
+  let rel = pathname.replace(/^\/+/, '');
+  if (rel === '') rel = 'index.html';
+  if (rel.includes('\0') || rel.split('/').some((s) => s === '..' || s.startsWith('.'))) return null;
+  const norm = path.posix.normalize(rel);
+  if (PUBLIC_FILES.has(norm)) return norm;
+  const top = norm.split('/')[0];
+  return PUBLIC_DIRS.includes(top) && norm.includes('/') ? norm : null;
+}
+
+const apiModule = (name) => import(pathToFileURL(path.join(ROOT, 'api', name + '.js')).href);
+const panel = async (req, res) => (await apiModule('panel')).default(req, res);
+
+/* ---------- Request handler ---------- */
+const server = http.createServer(async (req, res) => {
+  const started = Date.now();
+  let url, pathname;
+  try {
+    url = new URL(req.url, 'http://localhost');
+    pathname = decodeURIComponent(url.pathname);
+  } catch (e) {
+    res.statusCode = 400; return res.end('Bad request');
+  }
+  applyHeaders(res, pathname);
+  res.on('finish', () => {
+    if (!pathname.startsWith('/api/') && res.statusCode < 400) return;
+    const ms = String(Date.now() - started).padStart(4);
+    if (PROD) console.log(`${res.statusCode} ${ms}ms ${req.method} ${pathname}`);   // journald adds the time; no query strings (may hold personal data)
+    else {
+      const color = res.statusCode >= 500 ? 31 : res.statusCode >= 400 ? 33 : 32;
+      console.log(`${new Date().toLocaleTimeString()}  \x1b[${color}m${res.statusCode}\x1b[0m ${ms}ms  ${req.method.padEnd(6)} ${pathname}${url.search}`);
+    }
+  });
+
+  try {
+    // Health check for monitoring / deploy script (no database, no details)
+    if (pathname === '/healthz') { res.setHeader('Cache-Control', 'no-store'); res.setHeader('Content-Type', 'text/plain'); return res.end('ok'); }
+
+    // API functions
+    const api = pathname.match(/^\/api\/([a-z0-9-]+)\/?$/i);
+    if (api) {
+      let mod;
+      try { mod = await apiModule(api[1]); }
+      catch (e) { if (e.code === 'ERR_MODULE_NOT_FOUND') { res.statusCode = 404; return res.end('Not found'); } throw e; }
+      return await mod.default(req, res);
+    }
+
+    // Public files
+    const rel = publicPath(pathname);
+    if (!rel || (req.method !== 'GET' && req.method !== 'HEAD')) return await panel(req, res);
+    let f;
+    try { f = await readPublic(rel); } catch (e) { return await panel(req, res); }
+    res.setHeader('Content-Type', TYPES[path.extname(rel).toLowerCase()] || 'application/octet-stream');
+    res.setHeader('Last-Modified', f.mtime);
+    res.setHeader('ETag', f.etag);
+    if (!res.hasHeader('Cache-Control')) res.setHeader('Cache-Control', rel.endsWith('.html') ? 'no-cache' : 'public, max-age=86400');
+    if (req.headers['if-none-match'] === f.etag) { res.statusCode = 304; return res.end(); }
+    res.setHeader('Content-Length', f.body.length);
+    res.end(req.method === 'HEAD' ? undefined : f.body);
+  } catch (e) {
+    console.error('[server]', e);
+    if (!res.headersSent) { res.statusCode = 500; res.setHeader('Content-Type', 'text/plain'); }
+    res.end('Server error');
+  }
+});
+
+// Slow-connection (slowloris) protection and sane limits
+server.headersTimeout = 15_000;
+server.requestTimeout = 30_000;
+server.keepAliveTimeout = 5_000;
+server.maxHeadersCount = 100;
+
+server.on('error', (e) => {
+  if (e.code === 'EADDRINUSE') console.error(`Port ${PORT} is already in use — another server is probably running. Stop it or set PORT.`);
+  else console.error(e);
+  process.exit(1);
+});
+
+/* ---------- Webhook retries (replaces Vercel Cron) ---------- */
+let dispatchTimer = null, dispatching = false;
+async function dispatchDue() {
+  if (dispatching) return;
+  dispatching = true;
+  try {
+    const { deliverDue } = await import('../api/_lib/events.js');
+    const r = await deliverDue({ limit: 100, deadlineMs: 50_000 });
+    if (r && r.processed) console.log('[dispatch]', JSON.stringify(r));
+  } catch (e) {
+    console.error('[dispatch] failed:', e.message);
+  } finally { dispatching = false; }
+}
+
+/* ---------- Start / stop ---------- */
+const { errors, warnings } = checkConfig();
+if (errors.length) {
+  console.error('Cannot start:\n  - ' + errors.join('\n  - ') + `\nFix ${PROD ? 'the environment file (/etc/aiaccounting/aiaccounting.env)' : '.env.local'} and start again.`);
+  process.exit(1);
+}
+
+server.listen(PORT, HOST, () => {
+  const ap = (process.env.ADMIN_PATH || '').trim().replace(/^\/+|\/+$/g, '');
+  console.log(`${PROD ? 'Production' : 'Dev'} server listening on http://${HOST}:${PORT}`);
+  if (!PROD && !adminPathProblem(ap)) console.log(`Admin panel: http://localhost:${PORT}/${ap}/`);
+  else if (PROD && !adminPathProblem(ap)) console.log('Admin panel: on (at /<ADMIN_PATH>/)');   // never print the secret path into server logs
+  warnings.forEach((w) => console.warn('Warning: ' + w));
+  console.log(`Database: ${process.env.MONGODB_URI.replace(/\/\/[^@]*@/, '//***@')} / ${config().dbName || process.env.MONGODB_DB || 'aiaccounting'}`);
+  // Connect early so a wrong MONGODB_URI shows up at start, not on the first visitor
+  db().then(() => console.log('Database connected.')).catch((e) => console.error('Database connection FAILED:', e.message));
+  if (DISPATCH_MINUTES > 0) {
+    dispatchTimer = setInterval(dispatchDue, DISPATCH_MINUTES * 60_000);
+    dispatchTimer.unref();
+    setTimeout(dispatchDue, 15_000).unref();
+  }
+  if (!PROD) console.log('Requests are logged below. Stop with Ctrl+C.\n');
+});
+
+let stopping = false;
+async function shutdown(signal) {
+  if (stopping) return;
+  stopping = true;
+  console.log(`${signal}: finishing open requests…`);
+  clearInterval(dispatchTimer);
+  server.close(async () => {
+    try { const { closeDb } = await import('../api/_lib/core.js'); if (closeDb) await closeDb(); } catch (e) { /* ignore */ }
+    process.exit(0);
+  });
+  server.closeIdleConnections?.();
+  setTimeout(() => process.exit(0), 10_000).unref();   // don't hang a deploy forever
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('unhandledRejection', (e) => console.error('[server] unhandled rejection:', e));

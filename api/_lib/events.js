@@ -102,7 +102,8 @@ export function sign(secret, id, timestamp, body) {
 }
 
 /* ---------------- Destination URL safety (no requests into private networks) ---------------- */
-const allowPrivate = () => process.env.ALLOW_PRIVATE_WEBHOOKS === '1' && !process.env.VERCEL;
+// Local testing only: never honoured on Vercel or when NODE_ENV=production (VPS).
+const allowPrivate = () => process.env.ALLOW_PRIVATE_WEBHOOKS === '1' && !process.env.VERCEL && process.env.NODE_ENV !== 'production';
 
 /** Expands any IPv6 text form ("::ffff:7f00:1", "2002:7f00:1::") to 8 numbers. */
 function v6groups(ip) {

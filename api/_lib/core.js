@@ -19,6 +19,13 @@ export const config = () => ({
 let clientPromise = null;
 let indexesPromise = null;
 
+/** Closes the connection pool (VPS server shutdown). */
+export async function closeDb() {
+  const p = clientPromise;
+  clientPromise = null; indexesPromise = null;
+  if (p) await (await p).close();
+}
+
 export async function db() {
   const { uri, dbName } = config();
   if (!uri) throw new HttpError(500, 'Server is not configured (MONGODB_URI missing).');
@@ -114,7 +121,8 @@ export function assertSameOrigin(req) {
 const trustProxy = () => !!process.env.VERCEL || process.env.TRUST_PROXY === '1';
 export function clientIp(req) {
   if (trustProxy()) {
-    const fwd = String(req.headers['x-vercel-forwarded-for'] || req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    // On Vercel use its own header; elsewhere only X-Forwarded-For, which Nginx must SET (not append) to the real address.
+    const fwd = String((process.env.VERCEL && req.headers['x-vercel-forwarded-for']) || req.headers['x-forwarded-for'] || '').split(',')[0].trim();
     if (fwd) return fwd;
   }
   return req.socket?.remoteAddress || 'unknown';
