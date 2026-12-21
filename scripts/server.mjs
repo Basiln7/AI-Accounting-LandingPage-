@@ -40,6 +40,12 @@ function checkConfig() {
   if ((process.env.SESSION_SECRET || '').length < 32) errors.push('SESSION_SECRET must be 32+ random characters');
   const ap = adminPathProblem(process.env.ADMIN_PATH);
   if (ap) warnings.push('Admin panel is OFF: ' + ap);
+  // A Linux server started without NODE_ENV=production runs in development mode: wrong port for Nginx (5188, not 3000)
+  // and the secret admin address is printed to the screen.
+  if (!PROD && process.platform === 'linux' && !process.env.ALLOW_DEV_ON_LINUX) {
+    warnings.push('NODE_ENV is not "production". On the VPS add NODE_ENV=production and PORT=3000 to the settings file (see docs/VPS-DEPLOY.md). Running `npm run dev` on a laptop with Linux? Set ALLOW_DEV_ON_LINUX=1 to hide this.');
+  }
+  if (typeof process.getuid === 'function' && process.getuid() === 0) warnings.push('Running as root. Use the aiaccounting user and systemd (docs/VPS-DEPLOY.md, step 6) so a bug in the app cannot take over the server.');
   if (PROD) {
     if (process.env.ALLOW_PRIVATE_WEBHOOKS) warnings.push('ALLOW_PRIVATE_WEBHOOKS is ignored in production');
     if (process.env.TRUST_PROXY !== '1') warnings.push('TRUST_PROXY is not 1: behind Nginx every visitor will look like 127.0.0.1 (shared rate limits)');
@@ -161,6 +167,28 @@ async function dispatchDue() {
   } finally { dispatching = false; }
 }
 
+/** Plain-language next steps for the usual MongoDB start-up errors (never prints the password). */
+function dbHint(e) {
+  const msg = String(e && e.message || '');
+  let uri; try { uri = new URL(process.env.MONGODB_URI.replace(/^mongodb(\+srv)?:/, 'http:')); } catch { return ''; }
+  const user = decodeURIComponent(uri.username || '');
+  const dbInPath = uri.pathname.replace(/^\//, '');
+  const authSource = uri.searchParams.get('authSource') || dbInPath || 'admin';
+  if (/auth/i.test(msg)) {
+    return `
+  MongoDB checked the user "${user || '(none)'}" in the "${authSource}" database and refused the password. Check:
+   1. authSource is the database where that user was created. docs/VPS-DEPLOY.md creates aiaccounting_app
+      inside "aiaccounting", so the address must end in /aiaccounting?authSource=aiaccounting${authSource !== 'aiaccounting' && user === 'aiaccounting_app' ? '   ← yours says "' + authSource + '"' : ''}
+   2. The password is exactly the one given to db.createUser. Letters and digits only is safest; otherwise
+      @ : / ? # [ ] % must be written URL-encoded (e.g. @ → %40).
+   3. Test the address on its own:  mongosh "<MONGODB_URI>" --quiet --eval 'db.runCommand({ping:1}).ok'   (prints 1)`;
+  }
+  if (/ECONNREFUSED|Server selection timed out/i.test(msg)) {
+    return '\n  MongoDB is not reachable. On the VPS: sudo systemctl status mongod   (start it with: sudo systemctl enable --now mongod)';
+  }
+  return '';
+}
+
 /* ---------- Start / stop ---------- */
 const { errors, warnings } = checkConfig();
 if (errors.length) {
@@ -176,7 +204,7 @@ server.listen(PORT, HOST, () => {
   warnings.forEach((w) => console.warn('Warning: ' + w));
   console.log(`Database: ${process.env.MONGODB_URI.replace(/\/\/[^@]*@/, '//***@')} / ${config().dbName || process.env.MONGODB_DB || 'aiaccounting'}`);
   // Connect early so a wrong MONGODB_URI shows up at start, not on the first visitor
-  db().then(() => console.log('Database connected.')).catch((e) => console.error('Database connection FAILED:', e.message));
+  db().then(() => console.log('Database connected.')).catch((e) => console.error('Database connection FAILED: ' + e.message + dbHint(e)));
   if (DISPATCH_MINUTES > 0) {
     dispatchTimer = setInterval(dispatchDue, DISPATCH_MINUTES * 60_000);
     dispatchTimer.unref();

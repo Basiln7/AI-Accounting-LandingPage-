@@ -6,13 +6,13 @@
   "type": "module",
   "scripts": {
     "start": "node --env-file-if-exists=.env scripts/server.mjs",
-    "dev": "node --watch-path=api --watch-path=scripts --watch-preserve-output --env-file-if-exists=.env.local --env-file-if-exists=.envscripts/dev-server.mjs",
-    "test:api": "node --env-file-if-exists=.env.local --env-file-if-exists=.envscripts/api-test.mjs",
-    "admin": "node --env-file-if-exists=.env.local --env-file-if-exists=.envscripts/admin.mjs",
-    "test:integrations": "node --env-file-if-exists=.env.local --env-file-if-exists=.envscripts/integration-test.mjs",
-    "webhook:receiver": "node --env-file-if-exists=.env.local --env-file-if-exists=.envscripts/webhook-receiver.mjs",
-    "migrate:leads": "node --env-file-if-exists=.env.local --env-file-if-exists=.envscripts/migrate-leads.mjs",
-    "test:prompts": "node --env-file-if-exists=.env.local --env-file-if-exists=.envscripts/prompt-test.mjs"
+    "dev": "node --watch-path=api --watch-path=scripts --watch-preserve-output --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/dev-server.mjs",
+    "test:api": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/api-test.mjs",
+    "admin": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/admin.mjs",
+    "test:integrations": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/integration-test.mjs",
+    "webhook:receiver": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/webhook-receiver.mjs",
+    "migrate:leads": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/migrate-leads.mjs",
+    "test:prompts": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/prompt-test.mjs"
   },
   "engines": {
     "node": ">=20.19"
