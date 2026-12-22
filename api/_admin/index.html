@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=DM+Sans:opsz,wght@9..40,400..800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="admin.css?v=11" />
+  <link rel="stylesheet" href="admin.css?v=12" />
 </head>
 <body>
 
@@ -161,6 +161,45 @@
         </div>
         <button class="btn btn--yellow" type="button" data-int-add>+ Add destination</button>
       </div>
+
+      <form class="card smtp" data-smtp novalidate>
+        <div class="smtp__head">
+          <div>
+            <h2>Email notifications (SMTP)</h2>
+            <p class="muted">Get an email when an enquiry arrives. Use the mailbox from your hosting (cPanel), or Gmail, Zoho or any email service that gives SMTP details.</p>
+          </div>
+          <label class="switch smtp__switch"><input type="checkbox" name="enabled" /><span>Send emails</span></label>
+        </div>
+        <p class="smtp__status" data-smtp-status></p>
+        <div class="grid2">
+          <label class="field"><span>SMTP server</span><input name="host" type="text" maxlength="253" placeholder="mail.yourdomain.com" autocomplete="off" spellcheck="false" /></label>
+          <div class="grid2 grid2--tight">
+            <label class="field"><span>Port</span><input name="port" type="number" min="1" max="65535" value="465" inputmode="numeric" /></label>
+            <label class="field"><span>Security</span>
+              <select name="security">
+                <option value="ssl">SSL/TLS (port 465)</option>
+                <option value="starttls">STARTTLS (port 587)</option>
+                <option value="none">None (not safe)</option>
+              </select>
+            </label>
+          </div>
+          <label class="field"><span>Username <small>(usually the full email address)</small></span><input name="user" type="text" maxlength="200" placeholder="notify@yourdomain.com" autocomplete="off" spellcheck="false" /></label>
+          <label class="field"><span>Password <small data-smtp-pw-note></small></span><input name="password" type="password" maxlength="500" autocomplete="new-password" /></label>
+          <label class="field"><span>From name</span><input name="from_name" type="text" maxlength="100" placeholder="The Ai Accounting" /></label>
+          <label class="field"><span>From email <small>(the mailbox above, or one it may send as)</small></span><input name="from_email" type="email" maxlength="200" placeholder="notify@yourdomain.com" spellcheck="false" /></label>
+        </div>
+        <label class="field"><span>Send notifications to <small>(up to 10 addresses, separated by commas)</small></span><input name="notify_to" type="text" maxlength="2100" placeholder="you@gmail.com, team@yourdomain.com" spellcheck="false" /></label>
+        <fieldset class="smtp__events">
+          <legend>Email me when</legend>
+          <div data-smtp-events></div>
+        </fieldset>
+        <p class="muted smtp__hint"><strong>cPanel:</strong> server <code>mail.yourdomain.com</code>, port 465, SSL, username = the full email address. <strong>Gmail:</strong> <code>smtp.gmail.com</code>, 465, SSL, with an <em>app password</em> (not your normal password). For mail to land in the inbox, the sending domain needs SPF and DKIM records.</p>
+        <div class="settings__actions">
+          <button class="btn btn--yellow" type="submit">Save email settings</button>
+          <button class="btn" type="button" data-smtp-test>✉ Send test email</button>
+          <p class="msg" data-smtp-msg role="status"></p>
+        </div>
+      </form>
 
       <h2 class="section-title">Destinations</h2>
       <div class="dests" data-dests></div>
@@ -341,7 +380,7 @@
   <div class="toast" data-toast role="status" aria-live="polite"></div>
 
   <script src="../js/config.js?v=13"></script>
-  <script src="../js/store.js?v=18"></script>
-  <script src="admin.js?v=16"></script>
+  <script src="../js/store.js?v=19"></script>
+  <script src="admin.js?v=17"></script>
 </body>
 </html>

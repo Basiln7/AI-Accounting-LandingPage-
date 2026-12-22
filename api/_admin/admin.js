@@ -106,7 +106,7 @@
   /* ---------- Tabs ---------- */
   $$('[data-tab]').forEach((tab) => tab.addEventListener('click', () => {
     selectTab(tab.dataset.tab);
-    if (tab.dataset.tab === 'integrations') loadIntegrations();
+    if (tab.dataset.tab === 'integrations') { loadIntegrations(); loadSmtp(); }
     if (tab.dataset.tab === 'prompts') loadPrompts();
     if (tab.dataset.tab === 'admins') loadAdmins();
   }));
@@ -568,6 +568,85 @@
   $('[data-int-retry-all]').addEventListener('click', (e) => busy(e.currentTarget, async () => {
     try { const r = await Int.retry(); toast(r.queued ? `Retried ${r.queued}: ${r.delivered} delivered` : 'No failed deliveries'); } catch (err) { toast(err.message, true); }
     loadIntegrations();
+  }));
+
+  /* ---------- Email notifications (SMTP) ---------- */
+  const smtpForm = $('[data-smtp]');
+  const smtpMsg = $('[data-smtp-msg]');
+  let smtpEventsBuilt = false;
+  const setSmtpMsg = (text, kind) => { smtpMsg.textContent = text; smtpMsg.className = 'msg' + (kind ? ' msg--' + kind : ''); };
+  const PORT_FOR = { ssl: 465, starttls: 587 };
+
+  const smtpStatus = (s) => {
+    const st = $('[data-smtp-status]');
+    st.className = 'smtp__status';
+    if (!s.enabled) { st.textContent = 'Email notifications are off.'; return; }
+    const lastOk = s.last_sent_at && (!s.last_error_at || new Date(s.last_sent_at) > new Date(s.last_error_at));
+    if (s.last_error && !lastOk) { st.classList.add('bad'); st.textContent = '⚠ Last email failed ' + ago(s.last_error_at) + ': ' + s.last_error; }
+    else if (s.last_sent_at) { st.classList.add('ok'); st.textContent = '✓ On — last email sent ' + ago(s.last_sent_at); }
+    else { st.classList.add('ok'); st.textContent = '✓ On — nothing sent yet. Use "Send test email" to check.'; }
+  };
+
+  const fillSmtp = (s, notifyKeys) => {
+    const f = smtpForm.elements;
+    if (notifyKeys && !smtpEventsBuilt) {
+      smtpEventsBuilt = true;
+      $('[data-smtp-events]').replaceChildren(...Object.entries(notifyKeys).map(([k, label]) =>
+        el('label', { class: 'check' }, [el('input', { type: 'checkbox', name: 'notify_' + k }), el('span', { text: label })])));
+    }
+    f.enabled.checked = s.enabled;
+    f.host.value = s.host; f.port.value = s.port; f.security.value = s.security;
+    f.user.value = s.user; f.password.value = '';
+    f.password.placeholder = s.has_password ? '•••••••• saved — leave blank to keep' : 'Mailbox password or app password';
+    $('[data-smtp-pw-note]').textContent = s.has_password ? '(saved)' : '';
+    f.from_name.value = s.from_name; f.from_email.value = s.from_email;
+    f.notify_to.value = s.notify_to.join(', ');
+    for (const [k, v] of Object.entries(s.notify)) { const b = f['notify_' + k]; if (b) b.checked = v; }
+    smtpStatus(s);
+  };
+
+  const readSmtp = () => {
+    const f = smtpForm.elements;
+    const notify = {};
+    $$('[data-smtp-events] input').forEach((b) => { notify[b.name.replace(/^notify_/, '')] = b.checked; });
+    return {
+      enabled: f.enabled.checked, host: f.host.value.trim(), port: Number(f.port.value), security: f.security.value,
+      user: f.user.value.trim(), password: f.password.value, from_name: f.from_name.value.trim(),
+      from_email: f.from_email.value.trim(), notify_to: f.notify_to.value, notify
+    };
+  };
+
+  const loadSmtp = async () => {
+    try {
+      const r = await Store.email.get();
+      fillSmtp(r.smtp, r.notify_keys);
+    } catch (err) { setSmtpMsg('Could not load email settings: ' + err.message, 'error'); }
+  };
+
+  // Picking a security type suggests its usual port (only while the port is still a standard one)
+  smtpForm.elements.security.addEventListener('change', (e) => {
+    const port = smtpForm.elements.port;
+    if (PORT_FOR[e.target.value] && ['465', '587', '25', ''].includes(port.value)) port.value = PORT_FOR[e.target.value];
+  });
+
+  smtpForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    busy(smtpForm.querySelector('[type=submit]'), async () => {
+      setSmtpMsg('Saving…');
+      try {
+        const r = await Store.email.save(readSmtp());
+        fillSmtp(r.smtp);
+        setSmtpMsg(r.smtp.enabled ? 'Saved. Notifications are on.' : 'Saved. Notifications are off.', 'ok');
+      } catch (err) { setSmtpMsg(err.message, 'error'); }
+    });
+  });
+
+  $('[data-smtp-test]').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    setSmtpMsg('Connecting to the mail server…');
+    try {
+      const r = await Store.email.test(readSmtp());
+      setSmtpMsg('✓ Test email sent to ' + r.to + ' (' + (r.ms / 1000).toFixed(1) + ' s). Check the inbox, and the spam folder.', 'ok');
+    } catch (err) { setSmtpMsg(err.message, 'error'); }
   }));
 
   /* ---------- Prompt pages (/<slug>) and the ad library (videos and images) ---------- */

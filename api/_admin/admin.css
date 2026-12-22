@@ -181,6 +181,24 @@ code { background: var(--paper); padding: 1px 6px; border-radius: 4px; }
 }
 
 /* ---------- Integrations ---------- */
+/* Email notifications (SMTP) */
+.smtp { padding: 24px 28px; margin-bottom: 26px; display: grid; gap: 6px; }
+.smtp__head { display: flex; gap: 20px; align-items: flex-start; justify-content: space-between; }
+.smtp__head h2 { font-size: 20px; }
+.smtp__head .muted { margin-bottom: 0; max-width: 760px; }
+.smtp__switch { flex: none; display: flex; align-items: center; gap: 10px; font-weight: 800; cursor: pointer; padding: 8px 14px; border: var(--border); border-radius: 999px; background: var(--white); }
+.smtp__switch input { width: 20px; height: 20px; accent-color: var(--blue); margin: 0; }
+.smtp__switch:has(input:checked) { background: var(--yellow); }
+.smtp__status { margin: 0; font-weight: 700; font-size: 14px; min-height: 1.4em; }
+.smtp__status.ok { color: var(--green); }
+.smtp__status.bad { color: var(--red); }
+.grid2--tight { margin: 0; gap: 12px; grid-template-columns: 1fr 1.6fr; }
+.smtp > .field { margin-bottom: 16px; }
+.smtp__events { border: 0; padding: 0; margin: 0 0 8px; }
+.smtp__events legend { font-weight: 700; font-size: 14px; margin-bottom: 8px; padding: 0; }
+.smtp__hint { font-size: 13.5px; margin-bottom: 14px; }
+.smtp__hint code { font-size: 12.5px; }
+
 .int-intro { padding: 24px 28px; display: flex; gap: 24px; align-items: center; justify-content: space-between; margin-bottom: 26px; }
 .int-intro h2 { font-size: 20px; }
 .int-intro .muted { margin-bottom: 0; max-width: 820px; }
@@ -219,6 +237,10 @@ code { background: var(--paper); padding: 1px 6px; border-radius: 4px; }
 .sub { font-size: 14px; text-transform: uppercase; letter-spacing: .04em; margin: 10px 0 8px; }
 .code { font-family: ui-monospace, Consolas, "Nirmala UI", "Noto Sans Malayalam", monospace; background: var(--ink); color: #e8ffe8; font-size: 12.5px; padding: 14px; border-radius: 10px; overflow: auto; max-height: 360px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 760px) {
+  .smtp { padding: 20px; box-shadow: 5px 5px 0 var(--ink); }
+  .smtp__head { flex-direction: column; }
+  .grid2--tight { grid-template-columns: 1fr 1.4fr; }
+  .smtp .settings__actions .btn { flex: 1 1 100%; }
   .int-intro { flex-direction: column; align-items: stretch; padding: 20px; box-shadow: 5px 5px 0 var(--ink); }
   .dests { grid-template-columns: 1fr; }
   .toolbar--log .section-title { width: 100%; }

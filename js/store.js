@@ -1,7 +1,7 @@
 /* Data layer shared by the landing page and the admin panel.
    window.Store:
      getSettings, saveSettings, addLead, listLeads, updateLead, deleteLead,
-     signIn, signOut, getSession, changePassword, admins.*, integrations.*
+     signIn, signOut, getSession, changePassword, admins.*, integrations.*, email.*
    The server re-validates everything; the checks here only give quick feedback. */
 (function () {
   const cfg = window.APP_CONFIG || {};
@@ -88,6 +88,12 @@
       test: (id) => request('POST', 'integrations?action=test&id=' + encodeURIComponent(id)),
       retry: (id) => request('POST', 'integrations?action=retry' + (id ? '&id=' + encodeURIComponent(id) : '')),
       run: () => request('POST', 'integrations?action=run')
+    },
+    // SMTP settings for email notifications (admin only)
+    email: {
+      get: () => request('GET', 'email'),
+      save: (d) => request('PUT', 'email', d),
+      test: (d) => request('POST', 'email?action=test', d)
     },
     // Prompt pages (/<slug>) and their ad videos (admin only)
     prompts: {

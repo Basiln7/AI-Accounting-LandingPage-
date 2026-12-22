@@ -154,6 +154,8 @@ check('public settings show saved values', r.data?.phone === s.phone && r.data?.
   check('user cannot create logins (403)', (await call('POST', 'admins', { email: 'x' + userEmail, role: 'admin', password: userPw })).status === 403);
   check('user cannot save settings (403)', (await call('PUT', 'settings', s)).status === 403);
   check('user cannot see integrations (403)', (await call('GET', 'integrations')).status === 403);
+  check('user cannot see email settings (403)', (await call('GET', 'email')).status === 403);
+  check('user cannot send test emails (403)', (await call('POST', 'email?action=test', { host: 'mail.example.test', port: 465, from_email: 'a@example.test' })).status === 403);
 
   r = await call('PUT', 'auth', { current_password: 'wrong-' + stamp, password: 'New-role-pass-' + stamp });
   check('own password change needs the current password', r.status === 400, r.status);
@@ -186,6 +188,73 @@ check('public settings show saved values', r.data?.phone === s.phone && r.data?.
   check('removed login is gone (404)', r.status === 404, r.status);
   r = await call('POST', 'auth', { email: userEmail, password: 'Reset-by-admin-' + stamp }, { auth: false });
   check('removed login cannot sign in', r.status === 401, r.status);
+}
+
+// --- Email notifications (SMTP settings). Sending is tested only with TEST_SMTP_PORT set: a local fake
+// SMTP server on 127.0.0.1 that accepts the password "right-pass". Skipped if real settings are saved.
+{
+  r = await call('GET', 'email', undefined, { auth: false });
+  check('email settings need login', r.status === 401, r.status);
+  r = await call('GET', 'email');
+  const saved = r.data?.smtp;
+  check('admin reads email settings', r.status === 200 && saved && 'has_password' in saved && !('pass_enc' in saved) && r.data.notify_keys?.new_lead, r.status);
+  if (saved && (saved.host || saved.has_password)) {
+    console.log('  SKIP email write tests: SMTP settings are already saved here');
+  } else {
+    const base = { host: 'mail.example.test', port: 465, security: 'ssl', user: 'notify@example.test', from_name: 'Test', from_email: 'notify@example.test', notify_to: 'a@example.test, b@example.test', notify: { new_lead: true, repeat_lead: false, enrolled: true } };
+    r = await call('PUT', 'email', { ...base, host: 'bad host\r\nRCPT TO:<x@evil.test>' });
+    check('SMTP host with spaces or line breaks rejected', r.status === 400, r.status);
+    r = await call('PUT', 'email', { ...base, port: 70000 });
+    check('SMTP port out of range rejected', r.status === 400, r.status);
+    r = await call('PUT', 'email', { ...base, from_email: 'not-an-email' });
+    check('bad From email rejected', r.status === 400, r.status);
+    r = await call('PUT', 'email', { ...base, notify_to: Array.from({ length: 11 }, (_, i) => `p${i}@example.test`).join(',') });
+    check('more than 10 recipients rejected', r.status === 400, r.status);
+    r = await call('PUT', 'email', { ...base, notify_to: 'ok@example.test, nope' });
+    check('bad recipient rejected', r.status === 400, r.status);
+    r = await call('PUT', 'email', { ...base, notify_to: { $ne: null } });
+    check('operator injection in recipients rejected', r.status === 400, r.status);
+    r = await call('PUT', 'email', { ...base, enabled: true, notify_to: '' });
+    check('turning on without recipients rejected', r.status === 400, r.status);
+    r = await call('PUT', 'email', { ...base, password: 'line1\nline2' });
+    check('password with a line break rejected', r.status === 400, r.status);
+    r = await call('PUT', 'email', { ...base, password: 'secret-pass-123' });
+    check('SMTP settings saved', r.status === 200 && r.data.smtp.has_password && r.data.smtp.notify_to.length === 2, r.status + ' ' + JSON.stringify(r.data));
+    check('password never returned', !JSON.stringify(r.data).includes('secret-pass-123') && !JSON.stringify(r.data).includes('v1:'));
+    r = await call('PUT', 'email', { ...base, from_name: 'Changed' });
+    check('blank password keeps the saved one', r.status === 200 && r.data.smtp.has_password && r.data.smtp.from_name === 'Changed', JSON.stringify(r.data));
+
+    const port = Number(process.env.TEST_SMTP_PORT || 0);
+    let mailLeadsFrom = null;
+    if (port && LOCAL) {
+      const fake = { ...base, host: '127.0.0.1', port, security: 'none', user: 'notify@example.test' };
+      r = await call('POST', 'email?action=test', { ...fake, password: 'wrong-pass', to: 'me@example.test' });
+      check('test email with a wrong password explains the login error', r.status === 502 && /Login refused/.test(r.data?.error), r.status + ' ' + JSON.stringify(r.data));
+      r = await call('POST', 'email?action=test', { ...fake, password: 'right-pass', to: 'me@example.test' });
+      check('test email sent', r.status === 200 && r.data.to === 'me@example.test', r.status + ' ' + JSON.stringify(r.data));
+      r = await call('POST', 'email?action=test', { ...fake, port: 1, password: 'right-pass' });
+      check('closed port explains the connection error', r.status === 502 && /refused|reach/i.test(r.data?.error), r.status + ' ' + JSON.stringify(r.data));
+      mailLeadsFrom = new Date();
+      r = await call('PUT', 'email', { ...fake, password: 'right-pass', enabled: true });
+      check('notifications turned on', r.status === 200 && r.data.smtp.enabled, r.status);
+      r = await call('POST', 'leads', lead({ name: 'API Test mail', phone: '+91 90000 11' + String(Date.now()).slice(-3), email: 'mailtest@example.test' }));
+      check('enquiry still accepted with email on', r.status === 201, r.status);
+      let last = null;
+      for (let i = 0; i < 20 && !(last && last.last_sent_at); i++) { await new Promise((res) => setTimeout(res, 250)); last = (await call('GET', 'email')).data?.smtp; }
+      check('new enquiry email sent', !!last?.last_sent_at && !last.last_error, JSON.stringify(last));
+      r = await call('PUT', 'email', { ...fake, password: 'wrong-pass', enabled: true });
+      r = await call('POST', 'leads', lead({ name: 'API Test mail fail', phone: '+91 90000 22' + String(Date.now()).slice(-3) }));
+      check('enquiry accepted even when the mail server refuses', r.status === 201, r.status);
+      for (let i = 0; i < 20 && !(last && last.last_error); i++) { await new Promise((res) => setTimeout(res, 250)); last = (await call('GET', 'email')).data?.smtp; }
+      check('failed notification shown in settings', /Login refused/.test(last?.last_error || ''), JSON.stringify(last));
+    } else console.log('  SKIP sending tests (set TEST_SMTP_PORT to a local fake SMTP server)');
+    // Leave it as it was: nothing saved, and the two enquiries above don't count toward the rate-limit check below
+    const d = await import('../api/_lib/core.js').then((m) => m.db()).catch(() => null);
+    if (d && LOCAL) {
+      await d.collection('settings').deleteOne({ _id: 'smtp' });
+      if (mailLeadsFrom) await d.collection('form_hits').deleteMany({ at: { $gte: mailLeadsFrom } });
+    }
+  }
 }
 
 // --- Tampered / foreign cookie

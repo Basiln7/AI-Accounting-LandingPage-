@@ -1,0 +1,229 @@
+// Email notifications over SMTP (cPanel mail, Gmail, Zoho, Brevo, Amazon SES …).
+// The settings live in the "settings" collection as { _id: 'smtp' }. The password is encrypted
+// at rest (AES-256-GCM, key derived from SESSION_SECRET) and never sent back to the browser.
+import nodemailer from 'nodemailer';
+import { waitUntil } from '@vercel/functions';
+import { db, HttpError, EMAIL_RE, normEmail } from './core.js';
+import { encryptSecret, decryptSecret } from './events.js';
+import { renderEmail } from './mail-template.js';
+
+export const SMTP_ID = 'smtp';
+export const SECURITY = ['ssl', 'starttls', 'none'];
+export const NOTIFY_KEYS = {
+  new_lead: 'A new enquiry arrives',
+  repeat_lead: 'Someone sends the enquiry form again',
+  enrolled: 'An enquiry is marked Enrolled'
+};
+const DEFAULT_NOTIFY = { new_lead: true, repeat_lead: false, enrolled: true };
+const MAX_RECIPIENTS = 10;
+const HOST_RE = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
+const IPV4_RE = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+
+const oneLine = (v, max) => String(v ?? '').replace(/[\r\n\t\0]+/g, ' ').trim().slice(0, max);
+
+export async function smtpDoc() {
+  return (await (await db()).collection('settings').findOne({ _id: SMTP_ID })) || null;
+}
+
+/** What the admin panel sees: never the password itself. */
+export function smtpToClient(doc) {
+  const d = doc || {};
+  return {
+    enabled: !!d.enabled,
+    host: d.host || '', port: d.port || 465, security: d.security || 'ssl',
+    user: d.user || '', has_password: !!d.pass_enc,
+    from_name: d.from_name || 'The Ai Accounting', from_email: d.from_email || '',
+    notify_to: d.notify_to || [],
+    notify: { ...DEFAULT_NOTIFY, ...(d.notify || {}) },
+    last_sent_at: d.last_sent_at ? d.last_sent_at.toISOString() : null,
+    last_error: d.last_error || '', last_error_at: d.last_error_at ? d.last_error_at.toISOString() : null,
+    updated_at: d.updated_at ? d.updated_at.toISOString() : null
+  };
+}
+
+function parseRecipients(v) {
+  const list = (Array.isArray(v) ? v : String(v ?? '').split(/[\s,;]+/)).map(normEmail).filter(Boolean);
+  const uniq = [...new Set(list)];
+  if (uniq.length > MAX_RECIPIENTS) throw new HttpError(400, `Send notifications to ${MAX_RECIPIENTS} addresses at most.`);
+  const bad = uniq.find((e) => !EMAIL_RE.test(e) || e.length > 200);
+  if (bad) throw new HttpError(400, `"${bad.slice(0, 60)}" is not a valid email address.`);
+  return uniq;
+}
+
+/**
+ * Validates the form. `prev` is the saved document: a blank password keeps the saved one.
+ * Returns the fields to store (pass_enc included when a new password was typed).
+ */
+export function cleanSmtp(body, prev) {
+  if (!body || typeof body !== 'object') throw new HttpError(400, 'Invalid request.');
+  const out = {};
+  out.enabled = body.enabled === true;
+  out.host = oneLine(body.host, 253).toLowerCase();
+  if (out.host && !(HOST_RE.test(out.host) || IPV4_RE.test(out.host))) throw new HttpError(400, 'SMTP server must be a host name like mail.yourdomain.com.');
+  const port = Number(body.port);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new HttpError(400, 'Port must be a number from 1 to 65535 (usually 465 or 587).');
+  out.port = port;
+  out.security = SECURITY.includes(body.security) ? body.security : 'ssl';
+  out.user = oneLine(body.user, 200);
+  out.from_name = oneLine(body.from_name, 100).replace(/["<>]/g, '');
+  out.from_email = normEmail(oneLine(body.from_email, 200));
+  if (out.from_email && !EMAIL_RE.test(out.from_email)) throw new HttpError(400, '"From" email is not a valid address.');
+  out.notify_to = parseRecipients(body.notify_to);
+  const n = body.notify && typeof body.notify === 'object' ? body.notify : {};
+  out.notify = Object.fromEntries(Object.keys(NOTIFY_KEYS).map((k) => [k, n[k] === true]));
+
+  const pass = typeof body.password === 'string' ? body.password : '';
+  if (pass.length > 500) throw new HttpError(400, 'Password is too long.');
+  if (/[\r\n]/.test(pass)) throw new HttpError(400, 'Password must be on one line.');
+  if (pass) out.pass_enc = encryptSecret(pass);
+  else if (body.clear_password === true) out.pass_enc = null;
+  else out.pass_enc = prev && prev.pass_enc ? prev.pass_enc : null;
+
+  if (out.enabled) {
+    if (!out.host) throw new HttpError(400, 'Enter the SMTP server to turn email on.');
+    if (!out.from_email) throw new HttpError(400, 'Enter the "From" email to turn email on.');
+    if (!out.notify_to.length) throw new HttpError(400, 'Enter at least one address to send notifications to.');
+  }
+  return out;
+}
+
+function transportFor(s) {
+  let pass = '';
+  if (s.pass_enc) {
+    try { pass = decryptSecret(s.pass_enc); } catch { throw new HttpError(500, 'The saved SMTP password cannot be read (SESSION_SECRET changed?). Enter it again and save.'); }
+  }
+  return nodemailer.createTransport({
+    host: s.host, port: s.port,
+    secure: s.security === 'ssl',             // 465: TLS from the start
+    requireTLS: s.security === 'starttls',     // 587: upgrade, and refuse if the server can't
+    ignoreTLS: s.security === 'none',
+    auth: s.user ? { user: s.user, pass } : undefined,
+    connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000, dnsTimeout: 8000,
+    disableFileAccess: true, disableUrlAccess: true,
+    tls: { minVersion: 'TLSv1.2', servername: s.host }
+  });
+}
+
+/** The website address for the email footer: the panel's own origin when an admin saves (never a header
+    from the public form, which anyone could fake). */
+export function siteUrlFrom(req) {
+  try {
+    const u = new URL(String(req.headers.origin || ''));
+    if (u.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(u.hostname)) return u.origin;
+  } catch { /* no origin */ }
+  return null;
+}
+
+/** Turns SMTP errors into something an admin can act on. */
+export function explainSmtpError(e) {
+  const raw = oneLine(e && (e.response || e.message) || 'Unknown error', 300);
+  const code = e && e.code;
+  if (code === 'EAUTH' || /\b535\b|authentication|invalid login/i.test(raw)) return 'Login refused by the mail server: check the username (usually the full email address) and password. (' + raw + ')';
+  if (code === 'ETIMEDOUT' || code === 'ECONNECTION' && /timeout/i.test(raw)) return 'Could not reach the mail server in time: check the server name and port, and that the VPS firewall allows outgoing port ' + (e.port || '465/587') + '. (' + raw + ')';
+  if (code === 'EDNS' || /ENOTFOUND|EAI_AGAIN/.test(raw)) return 'Mail server name not found: check the SMTP server. (' + raw + ')';
+  if (/ECONNREFUSED/.test(raw)) return 'The mail server refused the connection on this port: try 465 with SSL, or 587 with STARTTLS. (' + raw + ')';
+  if (/wrong version number|ssl3_get_record|tls/i.test(raw)) return 'Security setting does not match the port: use SSL with port 465, STARTTLS with 587. (' + raw + ')';
+  if (/certificate|self.signed|altnames/i.test(raw)) return 'The mail server\'s certificate does not match its name: use the exact host name your mail provider shows (for cPanel, often the server name like server123.web-hosting.com). (' + raw + ')';
+  return raw;
+}
+
+async function record(ok, err) {
+  const set = ok ? { last_sent_at: new Date(), last_error: '' } : { last_error: err, last_error_at: new Date() };
+  await (await db()).collection('settings').updateOne({ _id: SMTP_ID }, { $set: set }).catch(() => {});
+}
+
+/** Sends one message with the given settings. Throws HttpError(502) with a readable reason. */
+export async function sendMail(s, { to, subject, text, html, replyTo, attachments }) {
+  const t = transportFor(s);
+  try {
+    await t.sendMail({
+      from: { name: s.from_name || 'The Ai Accounting', address: s.from_email },
+      to, subject: oneLine(subject, 200), text, html, attachments: attachments || [],
+      ...(replyTo && EMAIL_RE.test(replyTo) ? { replyTo } : {})
+    });
+  } catch (e) {
+    throw new HttpError(502, explainSmtpError(e));
+  } finally { t.close(); }
+}
+
+/* ---------------- Notification emails (layout: api/_lib/mail-template.js) ---------------- */
+const digits = (v) => String(v || '').replace(/\D/g, '');
+
+/** The email for an enquiry event. `siteUrl` is the website saved with the SMTP settings. */
+export function leadMail(kind, lead, siteUrl) {
+  const name = String(lead.name || 'Someone').trim();
+  const plan = lead.plan ? ' (' + lead.plan + ')' : '';
+  const content = {
+    new_lead: {
+      subject: `New enquiry: ${name}${plan}`, badge: 'New enquiry', title: name,
+      intro: 'just sent the enquiry form on the website. A quick reply wins the student.',
+      note: 'Tip: reply within the hour. Use Reply in your mail app to answer them by email.'
+    },
+    repeat_lead: {
+      subject: `Enquiry again: ${name} (${lead.submission_count || 2} times)`, badge: `Enquiry again · ${lead.submission_count || 2} times`, title: name,
+      intro: 'sent the enquiry form again. They are still interested: follow up today.',
+      note: 'Their earlier enquiries are in the admin panel under Enquiries.'
+    },
+    enrolled: {
+      subject: `Enrolled: ${name}${plan}`, badge: 'Student enrolled', title: name,
+      intro: 'was marked Enrolled in the admin panel. Welcome them and share the class details.',
+      note: 'If an LMS is connected in Integrations, their account is created there too.'
+    }
+  }[kind];
+  const phone = digits(lead.phone_e164 || lead.phone);
+  const { html, text, attachments } = renderEmail({
+    preheader: `${name}${plan} · ${lead.phone || ''}${lead.city ? ' · ' + lead.city : ''}`,
+    badge: content.badge, title: content.title, intro: `${name} ${content.intro}`,
+    rows: [
+      ['Phone', lead.phone], ['Email', lead.email], ['City', lead.city], ['Profile', lead.profile],
+      ['Plan', lead.plan], ['Language', lead.language], ['Came from', lead.source || lead.channel],
+      ['Enquiries', lead.submission_count > 1 ? String(lead.submission_count) : '']
+    ],
+    quote: lead.message, quoteLabel: 'Their message',
+    buttons: [
+      phone.length >= 8 ? { href: 'https://wa.me/' + phone, label: 'Chat on WhatsApp', tone: 'yellow' } : null,
+      phone.length >= 8 ? { href: 'tel:+' + phone, label: 'Call now', tone: 'white' } : null,
+      lead.email && EMAIL_RE.test(lead.email) ? { href: 'mailto:' + lead.email, label: 'Email them', tone: 'white' } : null
+    ].filter(Boolean),
+    note: content.note,
+    siteUrl,
+    footer: 'You get this because your address is in Admin → Integrations → Email notifications.'
+  });
+  return { subject: content.subject, text, html, attachments, replyTo: lead.email };
+}
+
+/** The "Send test email" message. */
+export function testMail(s, sentBy, siteUrl) {
+  const { html, text, attachments } = renderEmail({
+    preheader: 'Your SMTP settings work. Enquiry notifications will look like this.',
+    badge: 'Test email', title: 'It works!',
+    intro: 'Your email settings are correct. Enquiry notifications will arrive in this style.',
+    rows: [['Mail server', `${s.host}:${s.port}`], ['Security', { ssl: 'SSL/TLS', starttls: 'STARTTLS', none: 'None' }[s.security]], ['From', `${s.from_name || 'The Ai Accounting'} <${s.from_email}>`], ['Sent by', sentBy]],
+    note: 'Not in the inbox? Check the spam folder, and make sure your domain has SPF and DKIM records.',
+    siteUrl,
+    footer: 'Sent from Admin → Integrations → Email notifications.'
+  });
+  return { subject: 'Test email from The Ai Accounting', text, html, attachments };
+}
+
+/**
+ * Emails the admins about an enquiry, after the response is sent. Never throws: a mail problem
+ * must not break the enquiry form. The result (or the error) is shown in Integrations.
+ */
+export function notifyLead(kind, lead) {
+  const work = (async () => {
+    const s = await smtpDoc();
+    if (!s || !s.enabled || !s.host || !s.from_email || !(s.notify_to || []).length) return;
+    if (!{ ...DEFAULT_NOTIFY, ...(s.notify || {}) }[kind]) return;
+    try {
+      await sendMail(s, { to: s.notify_to, ...leadMail(kind, lead, s.site_url) });
+      await record(true);
+    } catch (e) {
+      console.error('[mail] notification failed:', e.message);
+      await record(false, e.message);
+    }
+  })().catch((e) => console.error('[mail]', e.message));
+  try { waitUntil(work); } catch { /* outside Vercel the promise simply runs on */ }
+  return work;
+}
+

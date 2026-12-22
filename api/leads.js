@@ -4,10 +4,12 @@
 //   PATCH  ?id=...  admin   — update status / notes
 //   DELETE ?id=...  admin   — delete an enquiry
 // Each change also emits an integration event (lead.created, lead.updated,
-// student.enrolled, lead.deleted) that is sent to the configured webhooks.
+// student.enrolled, lead.deleted) that is sent to the configured webhooks, and an email
+// notification when SMTP is set up (Integrations → Email notifications).
 import { handler, send, readJson, db, requireAdmin, cleanLead, cleanPatch, toObjectId, query, ipHash, phoneKey, HttpError } from './_lib/core.js';
 import { emit, leadPayload, kickDue } from './_lib/events.js';
 import { cleanAttribution, sourceLabel } from './_lib/attribution.js';
+import { notifyLead } from './_lib/mail.js';
 
 const PER_IP_LIMIT = 5;          // enquiries…
 const WINDOW_MS = 10 * 60 * 1000; // …per 10 minutes from one IP
@@ -94,14 +96,18 @@ export default handler({
 
     const r = await saveEnquiry(d.collection('leads'), lead, attribution, now);
     if (r.created) {
-      await emit('lead.created', { lead: leadPayload(r.after) });
+      const payload = leadPayload(r.after);
+      await emit('lead.created', { lead: payload });
+      notifyLead('new_lead', payload);   // email the team (Integrations → Email notifications)
     } else {
       const changes = {
         resubmitted: { count: r.after.submission_count, channel: attribution.last_touch.channel },
         fields: MERGE_FIELDS.filter((k) => lead[k] && lead[k] !== (r.before[k] || ''))
       };
       if (r.before.status !== r.after.status) changes.status = { from: r.before.status, to: r.after.status };
-      await emit('lead.updated', { lead: leadPayload(r.after), changes, changed_by: 'website' });
+      const payload = leadPayload(r.after);
+      await emit('lead.updated', { lead: payload, changes, changed_by: 'website' });
+      notifyLead('repeat_lead', payload);
     }
     // Same answer either way, so nobody can use the form to find out whether a number is already registered.
     send(res, 201, { ok: true });
@@ -136,6 +142,7 @@ export default handler({
       // Marking someone Enrolled is the signal for the LMS to create their account.
       if (changes.status && changes.status.to === 'enrolled') {
         await emit('student.enrolled', { lead, plan: lead.plan, enrolled_via: 'admin', changed_by: admin.email });
+        notifyLead('enrolled', lead);
       }
     }
     send(res, 200, { ok: true });

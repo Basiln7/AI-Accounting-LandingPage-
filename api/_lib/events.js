@@ -86,7 +86,7 @@ export function encryptSecret(plain) {
   const ct = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
   return ['v1', iv.toString('base64'), c.getAuthTag().toString('base64'), ct.toString('base64')].join(':');
 }
-function decryptSecret(stored) {
+export function decryptSecret(stored) {
   const [v, iv, tag, ct] = String(stored || '').split(':');
   if (v !== 'v1') throw new Error('unknown secret format');
   const d = crypto.createDecipheriv('aes-256-gcm', encKey(), Buffer.from(iv, 'base64'));
