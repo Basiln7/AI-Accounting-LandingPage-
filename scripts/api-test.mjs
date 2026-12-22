@@ -242,6 +242,35 @@ check('public settings show saved values', r.data?.phone === s.phone && r.data?.
       let last = null;
       for (let i = 0; i < 20 && !(last && last.last_sent_at); i++) { await new Promise((res) => setTimeout(res, 250)); last = (await call('GET', 'email')).data?.smtp; }
       check('new enquiry email sent', !!last?.last_sent_at && !last.last_error, JSON.stringify(last));
+
+      // Emails to the student
+      const findLead = async (name) => ((await call('GET', 'leads')).data || []).find((l) => l.name === name);
+      let st = null;
+      for (let i = 0; i < 20 && !(st && st.thanks_sent_at); i++) { await new Promise((res) => setTimeout(res, 250)); st = await findLead('API Test mail'); }
+      check('student gets a thank-you email', !!st?.thanks_sent_at, JSON.stringify(st && { thanks_sent_at: st.thanks_sent_at }));
+      const firstThanks = st?.thanks_sent_at;
+      r = await call('POST', 'leads', lead({ name: 'API Test mail second', phone: '+91 90000 33' + String(Date.now()).slice(-3), email: 'mailtest@example.test' }));
+      await new Promise((res) => setTimeout(res, 1500));
+      const second = await findLead('API Test mail second');
+      check('same address is not thanked twice in a day (even under another phone number)', r.status === 201 && second && !second.thanks_sent_at, JSON.stringify(second));
+      check('first thank-you time unchanged', (await findLead('API Test mail'))?.thanks_sent_at === firstThanks);
+      r = await call('PATCH', 'leads?id=' + st?.id, { status: 'enrolled' });
+      for (let i = 0; i < 20 && !(st && st.welcome_sent_at); i++) { await new Promise((res) => setTimeout(res, 250)); st = await findLead('API Test mail'); }
+      check('student gets a welcome email when enrolled', r.status === 200 && !!st?.welcome_sent_at, JSON.stringify(st && { welcome_sent_at: st.welcome_sent_at }));
+      const firstWelcome = st?.welcome_sent_at;
+      await call('PATCH', 'leads?id=' + st?.id, { status: 'contacted' });
+      await call('PATCH', 'leads?id=' + st?.id, { status: 'enrolled' });
+      await new Promise((res) => setTimeout(res, 1200));
+      check('welcome email is sent only once', (await findLead('API Test mail'))?.welcome_sent_at === firstWelcome);
+      r = await call('POST', 'email?action=test', { ...fake, password: 'right-pass', to: 'me@example.test', kind: 'thanks' });
+      check('sample thank-you email sent', r.status === 200, r.status + ' ' + JSON.stringify(r.data));
+      r = await call('POST', 'email?action=test', { ...fake, password: 'right-pass', to: 'me@example.test', kind: 'welcome' });
+      check('sample welcome email sent', r.status === 200, r.status + ' ' + JSON.stringify(r.data));
+      r = await call('PUT', 'email', { ...fake, password: 'right-pass', enabled: true, student: { student_thanks: false, student_welcome: false }, reply_time: 'within 2 hours' });
+      check('student emails can be turned off', r.status === 200 && r.data.smtp.student.student_thanks === false && r.data.smtp.reply_time === 'within 2 hours', JSON.stringify(r.data?.smtp));
+      r = await call('POST', 'leads', lead({ name: 'API Test mail off', phone: '+91 90000 44' + String(Date.now()).slice(-3), email: 'mailoff@example.test' }));
+      await new Promise((res) => setTimeout(res, 1500));
+      check('no thank-you when turned off', !(await findLead('API Test mail off'))?.thanks_sent_at);
       r = await call('PUT', 'email', { ...fake, password: 'wrong-pass', enabled: true });
       r = await call('POST', 'leads', lead({ name: 'API Test mail fail', phone: '+91 90000 22' + String(Date.now()).slice(-3) }));
       check('enquiry accepted even when the mail server refuses', r.status === 201, r.status);

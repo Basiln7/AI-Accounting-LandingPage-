@@ -2,14 +2,15 @@
 //   GET                    the settings (the password is never returned: has_password only)
 //   PUT                    save them. A blank password keeps the saved one; { clear_password: true } removes it.
 //   POST ?action=test      send a test email with the values in the form (not yet saved is fine),
-//                          to { to } or else the first notification address or your own login email
+//                          to { to } or else the first notification address or your own login email.
+//                          { kind: 'thanks' | 'welcome' } sends a sample of the student's email instead.
 import { handler, send, readJson, db, requireFullAdmin, query, HttpError, EMAIL_RE, normEmail } from './_lib/core.js';
-import { SMTP_ID, NOTIFY_KEYS, SECURITY, smtpDoc, smtpToClient, cleanSmtp, sendMail, testMail, siteUrlFrom } from './_lib/mail.js';
+import { SMTP_ID, NOTIFY_KEYS, STUDENT_KEYS, SECURITY, smtpDoc, smtpToClient, cleanSmtp, sendMail, testMail, siteUrlFrom, studentMailFor, siteSettings, SAMPLE_LEAD } from './_lib/mail.js';
 
 export default handler({
   async GET(req, res) {
     await requireFullAdmin(req);
-    send(res, 200, { smtp: smtpToClient(await smtpDoc()), notify_keys: NOTIFY_KEYS, security: SECURITY });
+    send(res, 200, { smtp: smtpToClient(await smtpDoc()), notify_keys: NOTIFY_KEYS, student_keys: STUDENT_KEYS, security: SECURITY });
   },
 
   async PUT(req, res) {
@@ -35,7 +36,14 @@ export default handler({
     const to = normEmail(body.to) || s.notify_to[0] || admin.email;
     if (!EMAIL_RE.test(to)) throw new HttpError(400, 'Enter a valid address to send the test to.');
     const started = Date.now();
-    await sendMail(s, { to, ...testMail(s, admin.email, siteUrlFrom(req) || (prev && prev.site_url)) });
+    const siteUrl = siteUrlFrom(req) || (prev && prev.site_url);
+    // kind: 'team' (default) = the connection test; 'thanks' / 'welcome' = a sample of the student's email
+    const kind = body.kind === 'thanks' ? 'new_lead' : body.kind === 'welcome' ? 'enrolled' : null;
+    const mail = kind
+      ? studentMailFor(kind, SAMPLE_LEAD, await siteSettings(), { ...s, site_url: siteUrl }).mail
+      : testMail(s, admin.email, siteUrl);
+    if (kind) mail.subject = '[Sample] ' + mail.subject;
+    await sendMail(s, { to, ...mail });
     send(res, 200, { ok: true, to, ms: Date.now() - started });
   }
 });

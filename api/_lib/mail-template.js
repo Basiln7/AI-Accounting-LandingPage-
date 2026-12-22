@@ -48,6 +48,11 @@ function button({ href, label, tone = 'yellow' }) {
  * @param {string} [o.note]      small text under the buttons
  * @param {string} [o.siteUrl]   the website, linked in the footer
  * @param {string} [o.footer]    why the reader gets this email
+ * @param {string} [o.rowsTitle] small heading above the table
+ * @param {string} [o.stepsTitle]
+ * @param {Array<{title,text}>} [o.steps]  a numbered "what happens next" list
+ * @param {string} [o.aside]     a highlighted line in a blue-edged box (e.g. the same message in Malayalam)
+ * @param {string} [o.signoff]   closing lines, e.g. "Warm regards,\nThe admissions team" 
  * @returns {{ html: string, text: string, attachments: object[] }}
  */
 export function renderEmail(o) {
@@ -66,6 +71,20 @@ ${rows.map(([k, v], i) => `<tr>
 <td class="cell-v" style="background:#FFFFFF;padding:11px 14px;font-family:${FONT};font-size:15px;line-height:21px;color:${BRAND.ink};vertical-align:top;word-break:break-word;${i ? `border-top:2px solid ${BRAND.ink};` : ''}">${esc(v)}</td>
 </tr>`).join('\n')}
 </table>` : '';
+
+  const label = (t) => `<p style="margin:0 0 10px;font-family:${FONT};font-size:13px;font-weight:bold;text-transform:uppercase;letter-spacing:.6px;color:${BRAND.muted}">${esc(t)}</p>`;
+  const steps = (o.steps || []).filter((x) => x && x.title);
+  const stepsHtml = steps.length ? `${o.stepsTitle ? label(o.stepsTitle) : ''}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px">
+${steps.map((st, i) => `<tr>
+<td width="44" valign="top" style="padding:0 12px ${i === steps.length - 1 ? 0 : 14}px 0">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" valign="middle" width="32" height="32" style="width:32px;height:32px;background:${BRAND.blue};border:2px solid ${BRAND.ink};border-radius:50%;font-family:${HEAVY};font-size:15px;line-height:28px;color:${BRAND.yellow}">${i + 1}</td></tr></table>
+</td>
+<td valign="top" style="padding:0 0 ${i === steps.length - 1 ? 0 : 14}px;font-family:${FONT};font-size:15px;line-height:22px;color:${BRAND.ink}"><strong>${esc(st.title)}</strong>${st.text ? `<br><span style="color:${BRAND.muted}">${esc(st.text)}</span>` : ''}</td>
+</tr>`).join('\n')}
+</table>` : '';
+  const aside = o.aside ? `<div style="margin:0 0 22px;padding:14px 16px;background:#EEF1FF;border-left:6px solid ${BRAND.blue};border-radius:8px;font-family:${FONT};font-size:15px;line-height:24px;color:${BRAND.ink}">${esc(o.aside)}</div>` : '';
+  const signoff = o.signoff ? `<p style="margin:22px 0 0;font-family:${FONT};font-size:15px;line-height:22px;color:${BRAND.ink}">${esc(o.signoff).replace(/\n/g, '<br>')}</p>` : '';
 
   const quote = o.quote ? `<p style="margin:0 0 8px;font-family:${FONT};font-size:13px;font-weight:bold;text-transform:uppercase;letter-spacing:.4px;color:${BRAND.muted}">${esc(o.quoteLabel || 'Message')}</p>
 <div style="margin:0 0 22px;padding:14px 16px;background:#FFF6CC;border-left:6px solid ${BRAND.yellow};border-radius:8px;font-family:${FONT};font-size:15px;line-height:22px;color:${BRAND.ink};white-space:pre-wrap;word-break:break-word">${esc(o.quote)}</div>` : '';
@@ -106,10 +125,13 @@ ${rows.map(([k, v], i) => `<tr>
       ${o.badge ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px"><tr><td style="background:${BRAND.ink};border-radius:999px;padding:6px 14px;font-family:${FONT};font-size:12px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:${BRAND.yellow}">${esc(o.badge)}</td></tr></table>` : ''}
       <h1 class="title" style="margin:0 0 10px;font-family:${HEAVY};font-size:28px;line-height:33px;font-weight:900;color:${BRAND.ink};text-transform:uppercase;word-break:break-word">${esc(o.title)}</h1>
       ${o.intro ? `<p style="margin:0 0 22px;font-family:${FONT};font-size:16px;line-height:24px;color:${BRAND.muted}">${esc(o.intro)}</p>` : ''}
-      ${table}
+      ${aside}
+      ${stepsHtml}
+      ${o.rowsTitle && table ? label(o.rowsTitle) : ''}${table}
       ${quote}
       ${buttons.length ? `<table role="presentation" class="btn-row" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 6px"><tr>${buttons.join('')}</tr></table>` : ''}
       ${o.note ? `<p style="margin:10px 0 0;font-family:${FONT};font-size:14px;line-height:21px;color:${BRAND.muted}">${esc(o.note)}</p>` : ''}
+      ${signoff}
     </td></tr>
     <tr><td style="background:${BRAND.ink};padding:18px 24px;text-align:center">
       <p style="margin:0 0 4px;font-family:${HEAVY};font-size:13px;letter-spacing:.5px;text-transform:uppercase;color:#FFFFFF">The <span style="color:${BRAND.yellow}">Ai</span> Accounting</p>
@@ -127,11 +149,15 @@ ${rows.map(([k, v], i) => `<tr>
     'THE AI ACCOUNTING', '',
     (o.badge ? o.badge.toUpperCase() + ': ' : '') + o.title,
     o.intro || '', '',
+    ...(o.aside ? [o.aside, ''] : []),
+    ...(steps.length ? [(o.stepsTitle || 'Next steps').toUpperCase(), ...steps.map((st, i) => `${i + 1}. ${st.title}${st.text ? ' ' + st.text : ''}`), ''] : []),
+    ...(o.rowsTitle && rows.length ? [o.rowsTitle.toUpperCase()] : []),
     ...rows.map(([k, v]) => `${k}: ${v}`),
     ...(o.quote ? ['', (o.quoteLabel || 'Message') + ':', o.quote] : []),
     '',
     ...(o.buttons || []).filter((b) => safeHref(b.href)).map((b) => `${b.label}: ${b.href.replace(/^mailto:|^tel:/, '')}`),
     o.note || '', '',
+    ...(o.signoff ? [o.signoff, ''] : []),
     '—', site || 'The Ai Accounting', o.footer || ''
   ].join('\n').replace(/\n{3,}/g, '\n\n').trim();
 

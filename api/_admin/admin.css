@@ -197,6 +197,10 @@ code { background: var(--paper); padding: 1px 6px; border-radius: 4px; }
 .smtp__events { border: 0; padding: 0; margin: 0 0 8px; }
 .smtp__events legend { font-weight: 700; font-size: 14px; margin-bottom: 8px; padding: 0; }
 .smtp__hint { font-size: 13.5px; margin-bottom: 14px; }
+.smtp__student { padding-top: 14px; border-top: 2px dashed rgba(11,11,11,.2); }
+.grid2--student { margin: 6px 0 10px; align-items: end; }
+.smtp__previews { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 4px; }
+.smtp__previews-label { font-weight: 700; font-size: 14px; }
 .smtp__hint code { font-size: 12.5px; }
 
 .int-intro { padding: 24px 28px; display: flex; gap: 24px; align-items: center; justify-content: space-between; margin-bottom: 26px; }

@@ -587,13 +587,17 @@
     else { st.classList.add('ok'); st.textContent = '✓ On — nothing sent yet. Use "Send test email" to check.'; }
   };
 
-  const fillSmtp = (s, notifyKeys) => {
+  const boxes = (keys, prefix) => Object.entries(keys).map(([k, label]) =>
+    el('label', { class: 'check' }, [el('input', { type: 'checkbox', name: prefix + k }), el('span', { text: label })]));
+  const fillSmtp = (s, notifyKeys, studentKeys) => {
     const f = smtpForm.elements;
     if (notifyKeys && !smtpEventsBuilt) {
       smtpEventsBuilt = true;
-      $('[data-smtp-events]').replaceChildren(...Object.entries(notifyKeys).map(([k, label]) =>
-        el('label', { class: 'check' }, [el('input', { type: 'checkbox', name: 'notify_' + k }), el('span', { text: label })])));
+      $('[data-smtp-events]').replaceChildren(...boxes(notifyKeys, 'notify_'));
+      $('[data-smtp-student]').replaceChildren(...boxes(studentKeys || {}, 'student_'));
     }
+    f.reply_time.value = s.reply_time || '';
+    for (const [k, v] of Object.entries(s.student || {})) { const b = f['student_' + k]; if (b) b.checked = v; }
     f.enabled.checked = s.enabled;
     f.host.value = s.host; f.port.value = s.port; f.security.value = s.security;
     f.user.value = s.user; f.password.value = '';
@@ -609,17 +613,20 @@
     const f = smtpForm.elements;
     const notify = {};
     $$('[data-smtp-events] input').forEach((b) => { notify[b.name.replace(/^notify_/, '')] = b.checked; });
+    const student = {};
+    $$('[data-smtp-student] input').forEach((b) => { student[b.name.replace(/^student_/, '')] = b.checked; });
     return {
       enabled: f.enabled.checked, host: f.host.value.trim(), port: Number(f.port.value), security: f.security.value,
       user: f.user.value.trim(), password: f.password.value, from_name: f.from_name.value.trim(),
-      from_email: f.from_email.value.trim(), notify_to: f.notify_to.value, notify
+      from_email: f.from_email.value.trim(), notify_to: f.notify_to.value, notify, student,
+      reply_time: f.reply_time.value.trim()
     };
   };
 
   const loadSmtp = async () => {
     try {
       const r = await Store.email.get();
-      fillSmtp(r.smtp, r.notify_keys);
+      fillSmtp(r.smtp, r.notify_keys, r.student_keys);
     } catch (err) { setSmtpMsg('Could not load email settings: ' + err.message, 'error'); }
   };
 
@@ -648,6 +655,16 @@
       setSmtpMsg('✓ Test email sent to ' + r.to + ' (' + (r.ms / 1000).toFixed(1) + ' s). Check the inbox, and the spam folder.', 'ok');
     } catch (err) { setSmtpMsg(err.message, 'error'); }
   }));
+
+  // Samples of the student's emails, sent to you (the first notification address, or your login email)
+  $$('[data-smtp-sample]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+    const what = b.dataset.smtpSample === 'welcome' ? 'welcome' : 'thank-you';
+    setSmtpMsg('Sending a sample ' + what + ' email…');
+    try {
+      const r = await Store.email.test({ ...readSmtp(), kind: b.dataset.smtpSample });
+      setSmtpMsg('✓ Sample ' + what + ' email sent to ' + r.to + '. It uses a made-up student, Anjali.', 'ok');
+    } catch (err) { setSmtpMsg(err.message, 'error'); }
+  })));
 
   /* ---------- Prompt pages (/<slug>) and the ad library (videos and images) ---------- */
   const P = Store.prompts, V = Store.videos;

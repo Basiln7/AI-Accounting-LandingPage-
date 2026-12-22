@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=DM+Sans:opsz,wght@9..40,400..800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="admin.css?v=12" />
+  <link rel="stylesheet" href="admin.css?v=13" />
 </head>
 <body>
 
@@ -192,6 +192,19 @@
         <fieldset class="smtp__events">
           <legend>Email me when</legend>
           <div data-smtp-events></div>
+        </fieldset>
+        <fieldset class="smtp__events smtp__student">
+          <legend>Emails to the student</legend>
+          <div data-smtp-student></div>
+          <div class="grid2 grid2--student">
+            <label class="field"><span>"Our team will contact you …" <small>(used in the thank-you email)</small></span><input name="reply_time" type="text" maxlength="60" placeholder="within 24 hours" /></label>
+            <div class="smtp__previews">
+              <span class="smtp__previews-label">Send me a sample:</span>
+              <button class="btn btn--sm" type="button" data-smtp-sample="thanks">Thank-you email</button>
+              <button class="btn btn--sm" type="button" data-smtp-sample="welcome">Welcome email</button>
+            </div>
+          </div>
+          <p class="muted smtp__hint">The phone, WhatsApp number and next batch date in these emails come from <strong>Site settings</strong>. When the student presses Reply, it goes to the email in Site settings. Each address gets at most one thank-you a day, and the welcome email only once.</p>
         </fieldset>
         <p class="muted smtp__hint"><strong>cPanel:</strong> server <code>mail.yourdomain.com</code>, port 465, SSL, username = the full email address. <strong>Gmail:</strong> <code>smtp.gmail.com</code>, 465, SSL, with an <em>app password</em> (not your normal password). For mail to land in the inbox, the sending domain needs SPF and DKIM records.</p>
         <div class="settings__actions">
@@ -381,6 +394,6 @@
 
   <script src="../js/config.js?v=13"></script>
   <script src="../js/store.js?v=19"></script>
-  <script src="admin.js?v=17"></script>
+  <script src="admin.js?v=18"></script>
 </body>
 </html>

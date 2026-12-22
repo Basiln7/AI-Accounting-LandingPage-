@@ -6,6 +6,10 @@ import { waitUntil } from '@vercel/functions';
 import { db, HttpError, EMAIL_RE, normEmail } from './core.js';
 import { encryptSecret, decryptSecret } from './events.js';
 import { renderEmail } from './mail-template.js';
+import { STUDENT_KEYS, DEFAULT_STUDENT, DEFAULT_REPLY_TIME, thanksMail, welcomeMail } from './student-mail.js';
+import { ObjectId } from 'mongodb';
+
+export { STUDENT_KEYS };
 
 export const SMTP_ID = 'smtp';
 export const SECURITY = ['ssl', 'starttls', 'none'];
@@ -35,6 +39,8 @@ export function smtpToClient(doc) {
     from_name: d.from_name || 'The Ai Accounting', from_email: d.from_email || '',
     notify_to: d.notify_to || [],
     notify: { ...DEFAULT_NOTIFY, ...(d.notify || {}) },
+    student: { ...DEFAULT_STUDENT, ...(d.student || {}) },
+    reply_time: d.reply_time || DEFAULT_REPLY_TIME,
     last_sent_at: d.last_sent_at ? d.last_sent_at.toISOString() : null,
     last_error: d.last_error || '', last_error_at: d.last_error_at ? d.last_error_at.toISOString() : null,
     updated_at: d.updated_at ? d.updated_at.toISOString() : null
@@ -71,6 +77,11 @@ export function cleanSmtp(body, prev) {
   out.notify_to = parseRecipients(body.notify_to);
   const n = body.notify && typeof body.notify === 'object' ? body.notify : {};
   out.notify = Object.fromEntries(Object.keys(NOTIFY_KEYS).map((k) => [k, n[k] === true]));
+  // Left out of the request (an older panel or script): keep what was saved, or the defaults
+  out.student = body.student && typeof body.student === 'object'
+    ? Object.fromEntries(Object.keys(STUDENT_KEYS).map((k) => [k, body.student[k] === true]))
+    : { ...DEFAULT_STUDENT, ...((prev && prev.student) || {}) };
+  out.reply_time = oneLine(body.reply_time, 60) || DEFAULT_REPLY_TIME;
 
   const pass = typeof body.password === 'string' ? body.password : '';
   if (pass.length > 500) throw new HttpError(400, 'Password is too long.');
@@ -206,22 +217,83 @@ export function testMail(s, sentBy, siteUrl) {
   return { subject: 'Test email from The Ai Accounting', text, html, attachments };
 }
 
+/* ---------------- Emails to the student ---------------- */
+// Limits, because the form is public and anyone can type someone else's address:
+const STUDENT_GAP_MS = 24 * 60 * 60 * 1000;   // one thank-you per address per 24 hours
+const STUDENT_PER_HOUR = 40;                   // and no more than this many thank-yous in an hour overall
+
+export async function siteSettings() {
+  return (await (await db()).collection('settings').findOne({ _id: 'site' })) || {};
+}
+
+/** A sample lead for the "preview" buttons in the admin panel. */
+export const SAMPLE_LEAD = {
+  id: null, name: 'Anjali Menon', phone: '+91 98470 12345', phone_e164: '+919847012345', email: 'anjali@example.com',
+  city: 'Kochi', profile: 'Working accountant', plan: 'Live batch', language: 'Malayalam', source: 'Instagram ad',
+  message: 'Is the weekend batch available?', submission_count: 1
+};
+
+/** Builds the student email for an event (null when that event sends none). */
+export function studentMailFor(kind, lead, site, s) {
+  const opts = { siteUrl: s.site_url, replyTime: s.reply_time || DEFAULT_REPLY_TIME };
+  if (kind === 'new_lead' || kind === 'repeat_lead') return { key: 'student_thanks', mail: thanksMail(lead, site, opts) };
+  if (kind === 'enrolled') return { key: 'student_welcome', mail: welcomeMail(lead, site, opts) };
+  return null;
+}
+
+async function emailStudent(kind, lead, s) {
+  const to = normEmail(lead.email);
+  if (!to || !EMAIL_RE.test(to) || !lead.id || !ObjectId.isValid(lead.id)) return;
+  const pick = studentMailFor(kind, lead, {}, s);
+  if (!pick || !{ ...DEFAULT_STUDENT, ...(s.student || {}) }[pick.key]) return;
+  const leads = (await db()).collection('leads');
+  const _id = new ObjectId(lead.id);
+  const now = new Date();
+  const field = pick.key === 'student_thanks' ? 'thanks_sent_at' : 'welcome_sent_at';
+
+  let claim;
+  if (field === 'thanks_sent_at') {
+    const dayAgo = new Date(now - STUDENT_GAP_MS);
+    // Same address already thanked today (maybe under another phone number)? Or too many this hour? Skip.
+    if (await leads.countDocuments({ email: to, thanks_sent_at: { $gt: dayAgo } }, { limit: 1 })) return;
+    if (await leads.countDocuments({ thanks_sent_at: { $gt: new Date(now - 3600000) } }) >= STUDENT_PER_HOUR) {
+      console.warn('[mail] thank-you emails paused: hourly limit reached');
+      return;
+    }
+    // Claim it first, so two requests at once can't both send
+    claim = await leads.updateOne({ _id, $or: [{ thanks_sent_at: { $exists: false } }, { thanks_sent_at: { $lt: dayAgo } }] }, { $set: { thanks_sent_at: now } });
+  } else {
+    claim = await leads.updateOne({ _id, welcome_sent_at: { $exists: false } }, { $set: { welcome_sent_at: now } });   // welcome: once, ever
+  }
+  if (!claim.modifiedCount) return;
+
+  const { mail } = studentMailFor(kind, lead, await siteSettings(), s);
+  try {
+    await sendMail(s, { to, ...mail });
+    await record(true);
+  } catch (e) {
+    await leads.updateOne({ _id }, { $unset: { [field]: '' } }).catch(() => {});   // let a later event try again
+    console.error('[mail] student email failed:', e.message);
+    await record(false, 'Email to the student failed: ' + e.message);
+  }
+}
+
 /**
- * Emails the admins about an enquiry, after the response is sent. Never throws: a mail problem
+ * Emails the team about an enquiry, and the student their thank-you or welcome email, after the
+ * response is sent. Never throws: a mail problem
  * must not break the enquiry form. The result (or the error) is shown in Integrations.
  */
 export function notifyLead(kind, lead) {
   const work = (async () => {
     const s = await smtpDoc();
-    if (!s || !s.enabled || !s.host || !s.from_email || !(s.notify_to || []).length) return;
-    if (!{ ...DEFAULT_NOTIFY, ...(s.notify || {}) }[kind]) return;
-    try {
-      await sendMail(s, { to: s.notify_to, ...leadMail(kind, lead, s.site_url) });
-      await record(true);
-    } catch (e) {
-      console.error('[mail] notification failed:', e.message);
-      await record(false, e.message);
-    }
+    if (!s || !s.enabled || !s.host || !s.from_email) return;
+    const team = (s.notify_to || []).length && { ...DEFAULT_NOTIFY, ...(s.notify || {}) }[kind]
+      ? sendMail(s, { to: s.notify_to, ...leadMail(kind, lead, s.site_url) }).then(() => record(true), (e) => {
+        console.error('[mail] notification failed:', e.message);
+        return record(false, e.message);
+      })
+      : null;
+    await Promise.all([team, emailStudent(kind, lead, s).catch((e) => console.error('[mail] student:', e.message))]);
   })().catch((e) => console.error('[mail]', e.message));
   try { waitUntil(work); } catch { /* outside Vercel the promise simply runs on */ }
   return work;
