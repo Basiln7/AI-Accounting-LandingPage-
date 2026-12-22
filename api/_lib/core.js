@@ -266,7 +266,25 @@ export async function getSession(req) {
   if (!s) return null;
   const admin = await d.collection('admins').findOne({ email: s.email });
   if (!admin || pwTag(admin.password_hash) !== s.pw) return null;
-  return { email: admin.email, two_factor: !!admin.totp_enabled };
+  return sessionInfo(admin);
+}
+
+/* ---------------- Roles ----------------
+   admin — everything, including site settings, integrations and managing logins
+   user  — only the Prompts and Enquiries sections
+   Logins created before roles existed have no role field: they are admins. */
+export const ROLES = ['admin', 'user'];
+export const roleOf = (a) => (a && a.role === 'user' ? 'user' : 'admin');
+export const sessionInfo = (a) => ({ id: String(a._id), email: a.email, name: a.name || '', role: roleOf(a), two_factor: !!a.totp_enabled });
+
+/** Rules for every new password (panel and CLI). Returns the problem, or '' when it is fine. */
+export const PASSWORD_MIN = 12;
+export function passwordProblem(password, email) {
+  if (typeof password !== 'string' || password.length < PASSWORD_MIN) return `Password must be at least ${PASSWORD_MIN} characters.`;
+  if (password.length > 200) return 'Password is too long (200 characters at most).';
+  const local = normEmail(email).split('@')[0];
+  if (local.length >= 3 && password.toLowerCase().includes(local)) return 'Password must not contain the email name.';
+  return '';
 }
 
 /** Sign-out: deletes the session on the server, so a copied cookie stops working too. */
@@ -275,11 +293,14 @@ export async function endSession(req) {
   if (sid) await (await db()).collection('sessions').deleteOne({ _id: sidHash(sid) });
 }
 
-export async function requireAdmin(req) {
+/** Any signed-in login (admin or user). Pass 'admin' to allow full admins only. */
+export async function requireAdmin(req, role) {
   const s = await getSession(req);
   if (!s) throw new HttpError(401, 'Please sign in again.');
+  if (role === 'admin' && s.role !== 'admin') throw new HttpError(403, 'Only admins can do this.');
   return s;
 }
+export const requireFullAdmin = (req) => requireAdmin(req, 'admin');
 
 /* ---------------- Two-step login: TOTP (RFC 6238), as used by Google/Microsoft Authenticator ---------------- */
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';

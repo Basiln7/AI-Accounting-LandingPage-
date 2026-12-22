@@ -1,6 +1,8 @@
 // Manage admin logins stored in MongoDB (collection "admins"; passwords saved as scrypt hashes).
 //
 //   npm run admin -- add you@example.com      create an admin, or change their password
+//   npm run admin -- add you@example.com user create a "user" login (Prompts and Enquiries only)
+//                                             (more logins and roles can be managed in the panel → Team)
 //   npm run admin -- list                     show admin emails
 //   npm run admin -- remove you@example.com   delete an admin (signs them out)
 //   npm run admin -- unlock                   clear the "Too many attempts" login lockout
@@ -15,11 +17,10 @@
 // The password is typed at a hidden prompt (or read from NEW_ADMIN_PASSWORD for automation).
 import crypto from 'node:crypto';
 import readline from 'node:readline/promises';
-import { db, hashPassword, normEmail, EMAIL_RE, base32, totpCode, encryptTotp } from '../api/_lib/core.js';
+import { db, hashPassword, normEmail, EMAIL_RE, base32, totpCode, encryptTotp, passwordProblem, roleOf, ROLES } from '../api/_lib/core.js';
 
-const [cmd, rawEmail] = process.argv.slice(2);
+const [cmd, rawEmail, rawRole] = process.argv.slice(2);
 const email = normEmail(rawEmail);
-const MIN_LENGTH = 12;
 
 function askHidden(question) {
   return new Promise((resolve, reject) => {
@@ -67,10 +68,10 @@ async function main() {
   const target = process.env.MONGODB_URI.replace(/\/\/[^@]*@/, '//***@');
 
   if (cmd === 'list') {
-    const rows = await admins.find({}, { projection: { email: 1, created_at: 1, last_login_at: 1, totp_enabled: 1 } }).sort({ email: 1 }).toArray();
+    const rows = await admins.find({}, { projection: { email: 1, role: 1, created_at: 1, last_login_at: 1, totp_enabled: 1 } }).sort({ email: 1 }).toArray();
     console.log(`Admins in ${target} (${process.env.MONGODB_DB || 'aiaccounting'}):`);
     if (!rows.length) console.log('  (none — add one with: npm run admin -- add you@example.com)');
-    rows.forEach((a) => console.log(`  ${a.email}   two-step login: ${a.totp_enabled ? 'ON' : 'OFF ⚠'}   last login: ${a.last_login_at ? a.last_login_at.toISOString() : 'never'}`));
+    rows.forEach((a) => console.log(`  ${a.email}   role: ${roleOf(a)}   two-step login: ${a.totp_enabled ? 'ON' : 'OFF ⚠'}   last login: ${a.last_login_at ? a.last_login_at.toISOString() : 'never'}`));
     return;
   }
 
@@ -89,17 +90,21 @@ async function main() {
   if (!EMAIL_RE.test(email)) throw new Error('Give a valid email, e.g.  npm run admin -- ' + (cmd || 'add') + ' you@example.com');
 
   if (cmd === 'add') {
+    if (rawRole && !ROLES.includes(rawRole)) throw new Error('Role must be "admin" or "user".');
     const password = await readPassword();
-    if (password.length < MIN_LENGTH) throw new Error(`Password must be at least ${MIN_LENGTH} characters.`);
-    if (password.toLowerCase().includes(email.split('@')[0])) throw new Error('Password must not contain the email name.');
+    const problem = passwordProblem(password, email);
+    if (problem) throw new Error(problem);
     const now = new Date();
+    // A role given on the command line is applied; otherwise an existing login keeps its role and a new one is an admin.
+    const set = { email, password_hash: await hashPassword(password), updated_at: now };
+    if (rawRole) set.role = rawRole;
     const r = await admins.updateOne(
       { email },
-      { $set: { email, password_hash: await hashPassword(password), updated_at: now }, $setOnInsert: { created_at: now } },
+      { $set: set, $setOnInsert: rawRole ? { created_at: now, created_by: 'cli' } : { created_at: now, created_by: 'cli', role: 'admin' } },
       { upsert: true }
     );
     await (await db()).collection('sessions').deleteMany({ email });
-    console.log(r.upsertedCount ? `Admin created: ${email}. Next, turn on two-step login: npm run admin -- 2fa ${email}` : `Password changed for ${email} (their old sessions are signed out).`);
+    console.log(r.upsertedCount ? `${rawRole === 'user' ? 'User' : 'Admin'} created: ${email}. Next, turn on two-step login: npm run admin -- 2fa ${email}` : `Password changed for ${email} (their old sessions are signed out).`);
     return;
   }
 
@@ -142,7 +147,7 @@ async function main() {
     return;
   }
 
-  throw new Error('Usage: npm run admin -- add|list|remove|2fa|2fa-off <email>   or   npm run admin -- unlock|signout-all|path');
+  throw new Error('Usage: npm run admin -- add <email> [admin|user]   npm run admin -- list|remove|2fa|2fa-off <email>   or   npm run admin -- unlock|signout-all|path');
 }
 
 main()

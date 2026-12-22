@@ -1,7 +1,7 @@
 /* Data layer shared by the landing page and the admin panel.
    window.Store:
      getSettings, saveSettings, addLead, listLeads, updateLead, deleteLead,
-     signIn, signOut, getSession, integrations.*
+     signIn, signOut, getSession, changePassword, admins.*, integrations.*
    The server re-validates everything; the checks here only give quick feedback. */
 (function () {
   const cfg = window.APP_CONFIG || {};
@@ -70,6 +70,14 @@
     async signIn(email, password, code) { return request('POST', 'auth', { email, password, code: code || '' }, { 'X-Admin-Path': location.pathname.split('/')[1] || '' }); },
     async signOut() { return request('DELETE', 'auth'); },
     async getSession() { return (await request('GET', 'auth')).session; },
+    async changePassword(current_password, password) { return (await request('PUT', 'auth', { current_password, password })).session; },
+    // Team logins and roles (admins only)
+    admins: {
+      list: () => request('GET', 'admins'),
+      create: (d) => request('POST', 'admins', d),
+      update: (id, patch) => request('PATCH', 'admins?id=' + encodeURIComponent(id), patch),
+      remove: (id) => request('DELETE', 'admins?id=' + encodeURIComponent(id))
+    },
     // Webhook destinations for the LMS / CRM / automation tools (admin only)
     integrations: {
       list: () => request('GET', 'integrations'),

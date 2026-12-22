@@ -268,3 +268,15 @@ code { background: var(--paper); padding: 1px 6px; border-radius: 4px; }
 .video-card__meta { color: var(--muted); font-size: 13px; }
 .video-card__actions { display: flex; gap: 8px; }
 .empty--card { background: var(--white); border: var(--border); border-radius: var(--radius); }
+
+/* Team logins and roles */
+.role-pill { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; border: 2px solid currentColor; border-radius: 999px; padding: 1px 8px; }
+.role-pill:empty { display: none; }
+.role { display: inline-block; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; border: 2px solid var(--ink); border-radius: 999px; padding: 2px 9px; }
+.role--admin { background: var(--yellow); }
+.role--user { background: #dfe5ff; }
+.you { font-size: 12px; font-weight: 700; color: var(--muted); margin-left: 6px; }
+.pw-row { display: flex; gap: 8px; }
+.pw-row input { flex: 1; min-width: 0; font-family: ui-monospace, Consolas, monospace; }
+.twofa-on { color: var(--green); font-weight: 700; }
+.twofa-off { color: var(--red); font-weight: 700; }

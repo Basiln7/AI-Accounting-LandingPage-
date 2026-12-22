@@ -7,7 +7,7 @@
 //   POST   ?action=run                process the queue now
 //   PATCH  ?id=…                      edit name / url / events / enabled; { rotate_secret: true } → new secret
 //   DELETE ?id=…                      remove a destination (its pending deliveries are cancelled)
-import { handler, send, readJson, db, requireAdmin, toObjectId, query, HttpError } from './_lib/core.js';
+import { handler, send, readJson, db, requireFullAdmin, toObjectId, query, HttpError } from './_lib/core.js';
 import {
   EVENT_TYPES, MAX_ATTEMPTS, MAX_DESTINATIONS, emit, deliverDue, kickDue, assertSafeUrl, cleanDestination,
   newSecret, encryptSecret, secretHint
@@ -59,7 +59,7 @@ async function overview(d) {
 
 export default handler({
   async GET(req, res) {
-    await requireAdmin(req);
+    await requireFullAdmin(req);
     kickDue();
     const d = await db();
     const eventId = query(req).get('event');
@@ -73,7 +73,7 @@ export default handler({
   },
 
   async POST(req, res) {
-    const admin = await requireAdmin(req);
+    const admin = await requireFullAdmin(req);
     const d = await db();
     const q = query(req);
     const action = q.get('action');
@@ -116,7 +116,7 @@ export default handler({
   },
 
   async PATCH(req, res) {
-    await requireAdmin(req);
+    await requireFullAdmin(req);
     const d = await db();
     const _id = toObjectId(query(req).get('id'));
     const body = await readJson(req);
@@ -136,7 +136,7 @@ export default handler({
   },
 
   async DELETE(req, res) {
-    await requireAdmin(req);
+    await requireFullAdmin(req);
     const d = await db();
     const _id = toObjectId(query(req).get('id'));
     const r = await d.collection('destinations').deleteOne({ _id });

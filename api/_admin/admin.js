@@ -43,15 +43,33 @@
   /* ---------- Views ---------- */
   const show = (view) => $$('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== view; });
 
+  /* ---------- Roles: admin = every section; user = Prompts and Enquiries only ---------- */
+  let me = null;
+  const isAdmin = () => !!me && me.role === 'admin';
+  const selectTab = (name) => {
+    $$('[data-tab]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
+    $$('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== name; });
+  };
+  const applySession = (session) => {
+    me = session;
+    $('[data-user]').textContent = session.name || session.email;
+    $('[data-user]').title = session.email;
+    $('[data-user-role]').textContent = session.role === 'admin' ? 'Admin' : 'User';
+    $('[data-2fa-warning]').hidden = !!session.two_factor;
+    $('[data-2fa-email]').textContent = session.email;
+    // The server enforces the same rules (403); hiding the tabs just keeps the panel tidy.
+    $$('[data-admin-only]').forEach((t) => { t.hidden = !isAdmin(); });
+    const current = $('[data-tab][aria-selected="true"]');
+    if (!current || current.hidden) selectTab('leads');
+  };
+
   const start = async () => {
     try {
       const session = await Store.getSession();
       if (!session) { show('login'); $('[data-login] [name="email"]').focus(); return; }
-      $('[data-user]').textContent = session.email;
-      $('[data-2fa-warning]').hidden = !!session.two_factor;
-      $('[data-2fa-email]').textContent = session.email;
+      applySession(session);
       show('app');
-      await Promise.all([loadLeads(), loadSettings()]);
+      await Promise.all([loadLeads(), isAdmin() ? loadSettings() : null]);
     } catch (err) {
       console.error(err);
       show('login');
@@ -87,10 +105,10 @@
 
   /* ---------- Tabs ---------- */
   $$('[data-tab]').forEach((tab) => tab.addEventListener('click', () => {
-    $$('[data-tab]').forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
-    $$('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== tab.dataset.tab; });
+    selectTab(tab.dataset.tab);
     if (tab.dataset.tab === 'integrations') loadIntegrations();
     if (tab.dataset.tab === 'prompts') loadPrompts();
+    if (tab.dataset.tab === 'admins') loadAdmins();
   }));
 
   /* ---------- Attribution helpers ---------- */
@@ -719,6 +737,129 @@
       loadPrompts();
     } catch (err) { toast(err.message, true); }
     finally { box.hidden = true; }
+  });
+
+  /* ---------- Team: logins and roles (admins only) ---------- */
+  const A = Store.admins;
+  let adminRows = [];
+  let editingAdmin = null; // login being edited, or null when adding
+  const adminDialog = $('[data-admin-dialog]');
+  const adminForm = $('[data-admin-form]');
+  const ROLE_LABEL = { admin: 'Admin', user: 'User' };
+
+  // 16 random characters without look-alikes (0/O, 1/l/I), easy to read out over the phone
+  const genPassword = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    return [...bytes].map((b) => chars[b % chars.length]).join('').replace(/(.{4})(?!$)/g, '$1-');
+  };
+
+  const loadAdmins = async () => {
+    try {
+      adminRows = (await A.list()).admins;
+      renderAdmins();
+    } catch (err) { toast('Could not load team: ' + err.message, true); }
+  };
+
+  const renderAdmins = () => {
+    const body = $('[data-admins]');
+    body.replaceChildren(...adminRows.map((a) => {
+      const edit = el('button', { class: 'btn btn--sm', type: 'button', text: 'Edit' });
+      edit.addEventListener('click', () => openAdmin(a));
+      const nameCell = el('td', {}, [el('strong', { text: a.name || '—' }), a.is_you ? el('span', { class: 'you', text: '(you)' }) : null]);
+      return el('tr', {}, [
+        nameCell,
+        el('td', { text: a.email }),
+        el('td', {}, [el('span', { class: 'role role--' + a.role, text: ROLE_LABEL[a.role] })]),
+        el('td', {}, [el('span', { class: a.two_factor ? 'twofa-on' : 'twofa-off', text: a.two_factor ? 'On' : 'Off' })]),
+        el('td', { text: a.last_login_at ? ago(a.last_login_at) : 'Never' }),
+        el('td', { text: (a.created_at ? fmtDate(a.created_at) : '—') + (a.created_by ? ' · by ' + a.created_by : '') }),
+        el('td', {}, [edit])
+      ]);
+    }));
+  };
+
+  const openAdmin = (a) => {
+    editingAdmin = a;
+    adminForm.reset();
+    $('[data-admin-msg]').textContent = '';
+    $('[data-admin-title]').textContent = a ? 'Edit ' + (a.name || a.email) : 'Add login';
+    const f = adminForm.elements;
+    f.name.value = a ? a.name : '';
+    f.email.value = a ? a.email : '';
+    f.email.readOnly = !!a;
+    f.role.value = a ? a.role : 'user';
+    f.role.disabled = !!(a && a.is_you); // nobody changes their own role
+    f.password.value = a ? '' : genPassword();
+    f.password.placeholder = a ? 'Leave empty to keep the current password' : '';
+    $('[data-admin-pw-label]').firstChild.textContent = a ? 'New password ' : 'Password ';
+    $('[data-admin-2fa-wrap]').hidden = !(a && a.two_factor);
+    $('[data-admin-delete]').hidden = !a || a.is_you;
+    $('[data-admin-note]').hidden = !!a;
+    adminDialog.showModal();
+    (a ? f.name : f.email).focus();
+  };
+
+  $('[data-admin-add]').addEventListener('click', () => openAdmin(null));
+  $('[data-admin-gen]').addEventListener('click', () => { adminForm.elements.password.value = genPassword(); });
+
+  adminForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = adminForm.elements;
+    const msg = $('[data-admin-msg]');
+    msg.textContent = '';
+    if (!editingAdmin && !f.email.checkValidity()) { msg.textContent = 'Enter a valid email address.'; return; }
+    const pw = f.password.value;
+    if ((pw || !editingAdmin) && pw.length < 12) { msg.textContent = 'The password needs at least 12 characters.'; return; }
+    busy($('[data-admin-save]'), async () => {
+      try {
+        if (editingAdmin) {
+          const patch = { name: f.name.value.trim() };
+          if (!editingAdmin.is_you) patch.role = f.role.value;
+          if (pw) patch.password = pw;
+          if (f.two_factor_off.checked) patch.two_factor_off = true;
+          const r = await A.update(editingAdmin.id, patch);
+          adminDialog.close();
+          if (r.signed_out) { document.dispatchEvent(new CustomEvent('store:unauthorized')); return; }
+          toast(pw ? 'Saved. Share the new password with them privately.' : 'Saved');
+        } else {
+          await A.create({ name: f.name.value.trim(), email: f.email.value.trim(), role: f.role.value, password: pw });
+          adminDialog.close();
+          toast('Login created for ' + f.email.value.trim());
+        }
+        loadAdmins();
+      } catch (err) { msg.textContent = err.message; }
+    });
+  });
+
+  $('[data-admin-delete]').addEventListener('click', () => {
+    const a = editingAdmin;
+    if (!a || !confirm('Remove the login for ' + a.email + '? They are signed out at once and can no longer open the panel.')) return;
+    busy($('[data-admin-delete]'), async () => {
+      try { await A.remove(a.id); adminDialog.close(); toast('Login removed: ' + a.email); loadAdmins(); }
+      catch (err) { $('[data-admin-msg]').textContent = err.message; }
+    });
+  });
+
+  /* ---------- My password (every role) ---------- */
+  const pwDialog = $('[data-pw-dialog]');
+  const pwForm = $('[data-pw-form]');
+  $('[data-my-password]').addEventListener('click', () => { pwForm.reset(); $('[data-pw-msg]').textContent = ''; pwDialog.showModal(); });
+  pwForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = pwForm.elements;
+    const msg = $('[data-pw-msg]');
+    msg.textContent = '';
+    if (f.password.value.length < 12) { msg.textContent = 'The new password needs at least 12 characters.'; return; }
+    if (f.password.value !== f.repeat.value) { msg.textContent = 'The two new passwords don\'t match.'; return; }
+    busy(pwForm.querySelector('[type="submit"]'), async () => {
+      try {
+        const session = await Store.changePassword(f.current_password.value, f.password.value);
+        applySession(session);
+        pwDialog.close();
+        toast('Password changed. Other devices are signed out.');
+      } catch (err) { msg.textContent = err.message; }
+    });
   });
 
   start();

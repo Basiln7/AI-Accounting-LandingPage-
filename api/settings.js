@@ -1,7 +1,7 @@
 // /api/settings
 //   GET  public — phone, WhatsApp, email, Instagram, YouTube, address, batch date
 //   PUT  admin  — save them
-import { handler, send, readJson, db, requireAdmin, cleanSettings, SETTING_KEYS } from './_lib/core.js';
+import { handler, send, readJson, db, requireFullAdmin, cleanSettings, SETTING_KEYS } from './_lib/core.js';
 import { kickDue } from './_lib/events.js';
 
 const DOC_ID = 'site';
@@ -21,7 +21,7 @@ export default handler({
   },
 
   async PUT(req, res) {
-    await requireAdmin(req);
+    await requireFullAdmin(req);
     const s = cleanSettings(await readJson(req));
     await (await db()).collection('settings').updateOne(
       { _id: DOC_ID },

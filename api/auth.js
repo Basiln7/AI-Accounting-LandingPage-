@@ -1,6 +1,7 @@
 // /api/auth
-//   GET     — who is signed in ({ email, two_factor } or null)
+//   GET     — who is signed in ({ id, email, name, role, two_factor } or null)
 //   POST    — sign in with { email, password, code? }; sets an HttpOnly session cookie
+//   PUT     — change your own password { current_password, password }; other devices are signed out
 //   DELETE  — sign out (ends the session on the server)
 //
 // Defences, in order: only the panel at the secret ADMIN_PATH may try to sign in (everyone else gets a 404,
@@ -9,7 +10,7 @@
 import crypto from 'node:crypto';
 import {
   handler, send, readJson, db, getSession, createSession, endSession, clearCookie, checkCredentials, verifyTotp,
-  ipHash, normEmail, fromAdminPanel, logSafe, HttpError
+  ipHash, normEmail, fromAdminPanel, logSafe, HttpError, requireAdmin, sessionInfo, verifyPassword, hashPassword, passwordProblem
 } from './_lib/core.js';
 
 const WINDOW_MS = 15 * 60 * 1000;   // attempts expire after 15 minutes (TTL index)
@@ -65,7 +66,28 @@ export default handler({
     // Success: this attempt and earlier failures from this IP and for this account no longer count.
     await attempts.deleteMany({ $or: [{ _id: insertedId }, { key: ip }, { acct }] });
     await (await db()).collection('admins').updateOne({ _id: admin._id }, { $set: { last_login_at: now } });
-    send(res, 200, { session: { email: admin.email, two_factor: !!admin.totp_enabled } }, { 'Set-Cookie': await createSession(req, admin) });
+    send(res, 200, { session: sessionInfo(admin) }, { 'Set-Cookie': await createSession(req, admin) });
+  },
+
+  async PUT(req, res) {
+    const me = await requireAdmin(req);
+    const { current_password = '', password = '' } = await readJson(req);
+    if (typeof current_password !== 'string' || current_password.length > 200) throw new HttpError(400, 'Invalid form data.');
+    const admins = (await db()).collection('admins');
+    const admin = await admins.findOne({ email: me.email });
+    if (!admin || !(await verifyPassword(current_password, admin.password_hash))) {
+      console.warn(`[auth] password change refused: wrong current password for ${logSafe(me.email)}`);
+      throw new HttpError(400, 'Your current password is wrong.');
+    }
+    const problem = passwordProblem(password, admin.email);
+    if (problem) throw new HttpError(400, problem);
+    if (password === current_password) throw new HttpError(400, 'Choose a password different from the current one.');
+    const password_hash = await hashPassword(password);
+    await admins.updateOne({ _id: admin._id }, { $set: { password_hash, updated_at: new Date() } });
+    // Every session (other devices too) is tied to the old password; give this browser a fresh one.
+    await (await db()).collection('sessions').deleteMany({ email: admin.email });
+    console.log(`[auth] ${logSafe(admin.email)} changed their password`);
+    send(res, 200, { session: sessionInfo({ ...admin, password_hash }) }, { 'Set-Cookie': await createSession(req, { ...admin, password_hash }) });
   },
 
   async DELETE(req, res) {

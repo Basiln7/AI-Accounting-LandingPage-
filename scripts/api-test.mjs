@@ -61,6 +61,8 @@ r = await call('GET', 'leads', undefined, { auth: false });
 check('listing leads needs login', r.status === 401, r.status);
 r = await call('PUT', 'settings', { phone: '1' }, { auth: false });
 check('saving settings needs login', r.status === 401, r.status);
+r = await call('GET', 'admins', undefined, { auth: false });
+check('team list needs login', r.status === 401, r.status);
 
 // --- Admin panel only at its secret address
 const page = async (p) => (await fetch(BASE + p, { redirect: 'manual' })).status;
@@ -120,6 +122,71 @@ r = await call('PUT', 'settings', s);
 check('settings saved', r.status === 200 && r.data?.whatsapp === '919847012345', JSON.stringify(r.data));
 r = await call('GET', 'settings?t=' + Date.now());
 check('public settings show saved values', r.data?.phone === s.phone && r.data?.batch === '12 January');
+
+// --- Team logins and roles (admin = everything; user = Prompts and Enquiries only)
+{
+  const adminCookie = cookie;
+  const stamp = Date.now();
+  const userEmail = `roletest-${stamp}@example.test`;
+  let userPw = 'Role-test-pass-' + stamp;
+  r = await call('GET', 'admins');
+  const meRow = r.data?.admins?.find((a) => a.is_you);
+  check('admin lists team logins', r.status === 200 && meRow?.email === EMAIL.toLowerCase() && meRow?.role === 'admin', r.status);
+  check('team list never includes password hashes', !JSON.stringify(r.data).includes('password_hash') && !JSON.stringify(r.data).includes('scrypt$'));
+  r = await call('POST', 'admins', { email: userEmail, role: 'user', password: 'short' });
+  check('short password rejected', r.status === 400, r.status);
+  r = await call('POST', 'admins', { email: userEmail, role: 'boss', password: userPw });
+  check('unknown role rejected', r.status === 400, r.status);
+  r = await call('POST', 'admins', { email: { $ne: null }, role: 'user', password: userPw });
+  check('operator injection in email rejected', r.status === 400, r.status);
+  r = await call('POST', 'admins', { email: userEmail.toUpperCase(), name: 'Role <b>Test</b>', role: 'user', password: userPw });
+  const userId = r.data?.admin?.id;
+  check('user login created', r.status === 201 && r.data.admin.role === 'user' && r.data.admin.email === userEmail && !/[<>]/.test(r.data.admin.name), r.status + ' ' + JSON.stringify(r.data));
+  r = await call('POST', 'admins', { email: userEmail, role: 'user', password: userPw });
+  check('duplicate email rejected', r.status === 409, r.status);
+
+  r = await call('POST', 'auth', { email: userEmail, password: userPw }, { auth: false });
+  check('user can sign in', r.status === 200 && r.data?.session?.role === 'user', r.status);
+  cookie = (r.res.headers.get('set-cookie') || '').split(';')[0];
+  check('user sees enquiries', (await call('GET', 'leads')).status === 200);
+  check('user sees prompts', (await call('GET', 'prompts')).status === 200);
+  check('user cannot list team (403)', (await call('GET', 'admins')).status === 403);
+  check('user cannot create logins (403)', (await call('POST', 'admins', { email: 'x' + userEmail, role: 'admin', password: userPw })).status === 403);
+  check('user cannot save settings (403)', (await call('PUT', 'settings', s)).status === 403);
+  check('user cannot see integrations (403)', (await call('GET', 'integrations')).status === 403);
+
+  r = await call('PUT', 'auth', { current_password: 'wrong-' + stamp, password: 'New-role-pass-' + stamp });
+  check('own password change needs the current password', r.status === 400, r.status);
+  const oldUserCookie = cookie;
+  r = await call('PUT', 'auth', { current_password: userPw, password: 'New-role-pass-' + stamp });
+  check('user changes own password', r.status === 200 && r.data?.session?.role === 'user', r.status);
+  userPw = 'New-role-pass-' + stamp;
+  cookie = (r.res.headers.get('set-cookie') || '').split(';')[0];
+  check('new cookie works after password change', (await call('GET', 'leads')).status === 200);
+  check('old cookie dies after password change', (await call('GET', 'leads', undefined, { headers: { Cookie: oldUserCookie }, auth: false })).status === 401);
+  const userCookie = cookie;
+
+  cookie = adminCookie;
+  r = await call('PATCH', 'admins?id=' + userId, { role: 'admin' });
+  check('admin promotes user to admin', r.status === 200 && r.data?.admin?.role === 'admin', r.status);
+  check('promotion applies at once', (await call('GET', 'integrations', undefined, { headers: { Cookie: userCookie }, auth: false })).status === 200);
+  r = await call('PATCH', 'admins?id=' + userId, { role: 'user', name: 'Role Test' });
+  check('admin demotes back to user and renames', r.status === 200 && r.data?.admin?.role === 'user' && r.data.admin.name === 'Role Test', r.status);
+  check('demotion applies at once', (await call('GET', 'integrations', undefined, { headers: { Cookie: userCookie }, auth: false })).status === 403);
+  r = await call('PATCH', 'admins?id=' + meRow?.id, { role: 'user' });
+  check('admin cannot change own role', r.status === 400, r.status);
+  r = await call('DELETE', 'admins?id=' + meRow?.id);
+  check('admin cannot remove themselves', r.status === 400, r.status);
+  r = await call('PATCH', 'admins?id=' + userId, { password: 'Reset-by-admin-' + stamp });
+  check('admin resets the user password', r.status === 200, r.status);
+  check('reset signs the user out', (await call('GET', 'leads', undefined, { headers: { Cookie: userCookie }, auth: false })).status === 401);
+  r = await call('DELETE', 'admins?id=' + userId);
+  check('admin removes the login', r.status === 200, r.status);
+  r = await call('DELETE', 'admins?id=' + userId);
+  check('removed login is gone (404)', r.status === 404, r.status);
+  r = await call('POST', 'auth', { email: userEmail, password: 'Reset-by-admin-' + stamp }, { auth: false });
+  check('removed login cannot sign in', r.status === 401, r.status);
+}
 
 // --- Tampered / foreign cookie
 const good = cookie;
