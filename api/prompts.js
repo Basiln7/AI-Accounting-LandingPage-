@@ -23,7 +23,7 @@ export const videoToClient = (v, usedBy = []) => ({
 async function assertVideo(d, videoId) {
   if (videoId && !(await d.collection('videos').findOne({ _id: videoId }, { projection: { _id: 1 } }))) throw new HttpError(400, 'That ad no longer exists. Pick another one.');
 }
-// Up to 20 prompts of 20,000 characters (100,000 in all); Malayalam takes 3 bytes a character
+// Up to 25 prompts of 20,000 characters (125,000 in all); Malayalam takes 3 bytes a character
 const BODY_MAX = 1024 * 1024;
 const duplicate = (e) => {
   if (e && e.code === 11000) throw new HttpError(409, 'Another prompt page already uses that address.');

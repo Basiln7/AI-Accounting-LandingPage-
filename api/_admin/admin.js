@@ -657,7 +657,7 @@
   /* Add / edit dialog */
   const pForm = $('[data-prompt-form]');
   const itemsBox = $('[data-prompt-items]');
-  const MAX_ITEMS = 20;
+  const MAX_ITEMS = 25;
   // One block per prompt: description + prompt text. Shown on the page in this order, numbered 1, 2, 3 …
   const renumberItems = () => {
     const blocks = $$('.prompt-item', itemsBox);

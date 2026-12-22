@@ -21,8 +21,8 @@ export function slugProblem(slug) {
 
 /* ---------------- Validation ---------------- */
 export const MAX_PROMPT = 20000;          // characters in one prompt
-export const MAX_ITEMS = 20;              // prompts on one page
-export const MAX_TOTAL = 100000;          // characters in all prompts of a page together
+export const MAX_ITEMS = 25;              // prompts on one page
+export const MAX_TOTAL = 125000;          // characters in all prompts of a page together
 export const MAX_SKIP = 60;
 const text = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').slice(0, max);
 
