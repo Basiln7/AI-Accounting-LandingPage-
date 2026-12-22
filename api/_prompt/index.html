@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Baloo+Chettan+2:wght@600;800&family=Bowlby+One&family=DM+Sans:opsz,wght@9..40,400..800&family=Noto+Sans+Malayalam:wght@400..800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/prompt.css?v=3" />
+  <link rel="stylesheet" href="/css/prompt.css?v=4" />
 </head>
 <body>
   <header class="p-head">
@@ -37,6 +37,7 @@
     <div data-slot="bottom"></div>
 
     <p class="p-error" data-error role="alert" hidden></p>
+    <noscript><p class="p-error">This page needs JavaScript to show your prompt. Turn it on, or open the link in Chrome.</p></noscript>
   </main>
 
   <!-- The prompt box (moved to the top or bottom slot by the script). With several prompts, each gets its own
@@ -57,16 +58,16 @@
   </div>
 
   <!-- Ad before the prompt: a video, or an image shown for the skip time -->
-  <div class="p-ad" data-ad role="dialog" aria-modal="true" aria-label="Short ad from The Ai Accounting" hidden>
-    <div class="p-ad__frame">
-      <video class="p-ad__video" data-video playsinline muted preload="auto"></video>
-      <img class="p-ad__image" data-image alt="Ad from The Ai Accounting" hidden />
-      <button class="p-ad__play" type="button" data-play hidden>▶ Play video</button>
-      <button class="p-ad__sound" type="button" data-sound>🔇 Tap for sound</button>
-      <div class="p-ad__progress" aria-hidden="true"><i data-progress></i></div>
-      <div class="p-ad__bar">
-        <span class="p-ad__label" data-ad-label>Your prompt is ready right after this video</span>
-        <button class="p-ad__skip" type="button" data-skip disabled>Skip in <b data-count>5</b></button>
+  <div class="p-intro" data-intro role="dialog" aria-modal="true" aria-label="Short ad from The Ai Accounting" hidden>
+    <div class="p-intro__frame">
+      <video class="p-intro__video" data-video playsinline muted preload="auto"></video>
+      <img class="p-intro__image" data-image alt="Ad from The Ai Accounting" hidden />
+      <button class="p-intro__play" type="button" data-play hidden>▶ Play video</button>
+      <button class="p-intro__sound" type="button" data-sound>🔇 Tap for sound</button>
+      <div class="p-intro__progress" aria-hidden="true"><i data-progress></i></div>
+      <div class="p-intro__bar">
+        <span class="p-intro__label" data-intro-label>Your prompt is ready right after this video</span>
+        <button class="p-intro__skip" type="button" data-skip disabled>Skip in <b data-count>5</b></button>
       </div>
     </div>
   </div>
@@ -75,6 +76,6 @@
     <p>© <span data-year></span> The Ai Accounting · <a href="/" data-course>AI for Accountants course</a></p>
   </footer>
 
-  <script src="/js/prompt.js?v=4" defer></script>
+  <script src="/js/prompt.js?v=5" defer></script>
 </body>
 </html>

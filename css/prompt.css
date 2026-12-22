@@ -9,15 +9,15 @@
 }
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 body {
-  margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+  margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column;
   font-family: var(--font-body); font-size: 17px; line-height: 1.55; color: var(--ink);
   background: var(--blue);
   background-image: radial-gradient(rgba(255,255,255,.09) 1.5px, transparent 1.5px);
   background-size: 22px 22px;
 }
-body.is-ad { overflow: hidden; }
+body.is-intro { overflow: hidden; }
 a { color: inherit; }
 :focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
 
@@ -137,37 +137,76 @@ a { color: inherit; }
 }
 
 /* Video pop-up */
-.p-ad {
+.p-intro {
   position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px;
   background: rgba(5, 10, 40, .88); backdrop-filter: blur(4px);
 }
-.p-ad__frame {
+.p-intro__frame {
   position: relative; width: min(920px, 100%); background: #000; overflow: hidden;
   border: 3px solid var(--yellow); border-radius: 18px; box-shadow: 10px 10px 0 var(--ink);
 }
-.p-ad__image { display: block; width: 100%; max-height: calc(100vh - 140px); object-fit: contain; background: #000; }
-.p-ad__video { display: block; width: 100%; max-height: calc(100vh - 140px); background: #000; }
-.p-ad__progress { height: 5px; background: rgba(255,255,255,.18); }
-.p-ad__progress i { display: block; height: 100%; width: 0; background: var(--yellow); transition: width .25s linear; }
-.p-ad__bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; background: var(--ink); color: var(--white); }
-.p-ad__label { font-size: 14px; font-weight: 600; opacity: .85; }
-.p-ad__skip {
+.p-intro__image, .p-intro__video {
+  display: block; width: 100%; background: #000; object-fit: contain;
+  max-height: calc(100vh - 140px); max-height: calc(100dvh - 140px);   /* dvh: phones' moving address bar */
+}
+.p-intro__progress { height: 5px; background: rgba(255,255,255,.18); }
+.p-intro__progress i { display: block; height: 100%; width: 0; background: var(--yellow); transition: width .25s linear; }
+.p-intro__bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; background: var(--ink); color: var(--white); }
+.p-intro__label { font-size: 14px; font-weight: 600; opacity: .85; }
+.p-intro__skip {
   font: inherit; font-weight: 800; font-size: 16px; padding: 10px 18px; min-width: 132px; cursor: pointer;
   color: var(--ink); background: var(--yellow); border: 3px solid var(--yellow); border-radius: 999px;
 }
-.p-ad__skip:disabled { cursor: default; color: var(--white); background: transparent; border-color: rgba(255,255,255,.45); }
-.p-ad__skip:not(:disabled) { animation: nudge 1.2s ease-in-out 2; }
+.p-intro__skip:disabled { cursor: default; color: var(--white); background: transparent; border-color: rgba(255,255,255,.45); }
+.p-intro__skip:not(:disabled) { animation: nudge 1.2s ease-in-out 2; }
 @keyframes nudge { 50% { transform: scale(1.06); } }
-.p-ad__sound, .p-ad__play {
+.p-intro__sound, .p-intro__play {
   position: absolute; font: inherit; font-weight: 800; cursor: pointer; color: var(--ink);
   background: var(--white); border: var(--border); border-radius: 999px; box-shadow: 3px 3px 0 var(--ink);
 }
-.p-ad__sound { top: 12px; left: 12px; padding: 7px 13px; font-size: 14px; }
-.p-ad__play { top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 14px 26px; font-size: 18px; background: var(--yellow); }
-@media (max-width: 560px) {
-  .p-ad { padding: 10px; }
-  .p-ad__label { display: none; }
-  .p-ad__bar { justify-content: flex-end; }
-  .p-ad__skip { width: 100%; }
+.p-intro__sound { top: 12px; left: 12px; padding: 7px 13px; font-size: 14px; }
+.p-intro__play { top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 14px 26px; font-size: 18px; background: var(--yellow); }
+/* Phones: the video or image fills the screen (portrait 9:16 ads too), the Skip button sits at the bottom
+   within thumb reach, clear of the home bar and notch. */
+@media (max-width: 700px) {
+  .p-intro { padding: 0; background: #000; backdrop-filter: none; place-items: stretch; }
+  .p-intro__frame {
+    width: 100%; height: 100%; display: flex; flex-direction: column;
+    border: 0; border-radius: 0; box-shadow: none;
+  }
+  .p-intro__image, .p-intro__video { flex: 1; min-height: 0; height: 100%; max-height: none; }
+  .p-intro__bar {
+    flex-direction: column; align-items: stretch; gap: 8px; text-align: center;
+    padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+  }
+  .p-intro__label { font-size: 13px; }
+  .p-intro__skip { width: 100%; min-height: 52px; font-size: 17px; }
+  .p-intro__sound { top: calc(12px + env(safe-area-inset-top)); left: 12px; }
+}
+
+/* Phones: the prompt page itself */
+@media (max-width: 700px) {
+  body { font-size: 16px; }
+  .p-head, .p-main { width: calc(100% - 24px); }
+  .p-main { gap: 18px; margin: 14px auto 28px; }
+  .p-title { font-size: clamp(26px, 8.4vw, 36px); text-shadow: 2px 2px 0 var(--ink); }
+  .p-title.has-ml { font-size: clamp(22px, 6.6vw, 30px); }
+  .p-desc { font-size: 16px; }
+  .p-box { border-radius: 18px; }
+  .p-box::before { left: 16px; }
+  .p-box__head h2 { font-size: 19px; }
+  /* Long prompts: let the page scroll instead of a small box scrolling inside it */
+  .p-box__text, .p-item__text { max-height: none; font-size: 14.5px; line-height: 1.55; padding: 14px; border-radius: 12px; }
+  .p-items { gap: 16px; }
+  .p-items.is-many .p-item + .p-item { padding-top: 16px; }
+  .p-item__head { gap: 10px; }
+  .p-item__num { width: 32px; height: 32px; font-size: 15px; }
+  .p-item__desc { min-width: 0; font-size: 15.5px; }
+  .p-box__head .btn, .p-item__head .btn { min-height: 46px; }
+  .p-box__locked { padding: 22px 14px; font-size: 15px; }
+  .p-cta { padding: 20px 16px; border-radius: 18px; box-shadow: 6px 6px 0 var(--ink); }
+  .p-cta .btn { width: 100%; }
+  .p-sticky .btn { min-height: 50px; font-size: 17px; }
+  .p-foot { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

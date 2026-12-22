@@ -6,8 +6,11 @@
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
   const slug = location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
-  const box = $('[data-box]'), ad = $('[data-ad]'), video = $('[data-video]'), image = $('[data-image]'), skipBtn = $('[data-skip]');
+  const box = $('[data-box]'), intro = $('[data-intro]'), video = $('[data-video]'), image = $('[data-image]'), skipBtn = $('[data-skip]');
   let data = null, prompts = [], canSkip = false, unlocking = false, countdownStarted = false;
+  // true when the video/image pop-up couldn't be shown (e.g. hidden by a browser's ad blocker, like Opera's):
+  // the countdown then runs inside the prompt box and the prompts open by themselves when it ends.
+  let inline = false;
   const isImage = () => !!(data && data.video && data.video.kind === 'image');
   const ml = /[\u0D00-\u0D7F]/;   // Malayalam letters: taller, need their own spacing (see .has-ml)
 
@@ -60,9 +63,11 @@
       return item;
     }));
     wrap.hidden = false;
-    // One prompt: the big Copy button in the box header and the sticky bar on phones. Several: one button each.
+    // One prompt: the big Copy button in the box header. Several: one button each.
+    // On phones a copy bar stays at the bottom of the screen; with several prompts it copies the one in view.
     $('[data-copy-main]').hidden = many;
-    $('[data-sticky]').hidden = many;
+    $('[data-sticky]').hidden = false;
+    if (many) followVisiblePrompt();
     $('[data-box-title]').textContent = many ? 'Your ' + prompts.length + ' prompts' : 'Your prompt';
     $('[data-how]').textContent = many
       ? 'Use them one by one, in order: paste each into ChatGPT, Gemini or Claude and fill in the parts in [brackets].'
@@ -73,6 +78,25 @@
     box.scrollIntoView({ behavior: 'smooth', block: 'start' });
     const first = $$('[data-copy]').find((b) => !b.hidden && !b.closest('[hidden]'));
     if (first) setTimeout(() => first.focus({ preventScroll: true }), 400);
+  }
+
+  function followVisiblePrompt() {
+    const btn = $('[data-sticky] [data-copy]');
+    const set = (i) => {
+      if (btn.dataset.copy === String(i) || btn.classList.contains('is-done')) return;
+      btn.dataset.copy = String(i); btn.textContent = label(i);
+    };
+    set(0);
+    if (!('IntersectionObserver' in window)) return;
+    const items = $$('.p-item');
+    const seen = new Map();
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => seen.set(e.target, e.isIntersecting ? e.intersectionRatio : 0));
+      let best = -1, bestRatio = 0;
+      items.forEach((it, i) => { const r = seen.get(it) || 0; if (r > bestRatio) { bestRatio = r; best = i; } });
+      if (best >= 0) set(best);
+    }, { rootMargin: '-15% 0px -35% 0px', threshold: [0, 0.25, 0.5, 0.75, 1] });
+    items.forEach((it) => io.observe(it));
   }
 
   async function copy(i) {
@@ -111,10 +135,11 @@
         canSkip = true;
         skipBtn.disabled = false;
         skipBtn.textContent = isImage() ? 'Continue →' : 'Skip ✕';
-        if (!isImage() && video.ended) unlock();
+        if (inline || (!isImage() && video.ended)) unlock();
         return;
       }
       count.textContent = left;
+      if (inline) $('[data-locked-text]').textContent = 'Opening in ' + left + ' s…';
       if (isImage() && data.skip_seconds) $('[data-progress]').style.width = (100 * (data.skip_seconds - left + 1) / data.skip_seconds) + '%';
       left -= 1;
     };
@@ -123,8 +148,8 @@
   }
 
   function closeAd() {
-    ad.hidden = true;
-    document.body.classList.remove('is-ad');
+    intro.hidden = true;
+    document.body.classList.remove('is-intro');
     if (isImage()) return;
     video.pause();
     video.removeAttribute('src'); video.load();   // stop downloading
@@ -142,6 +167,7 @@
     } catch (e) {
       unlocking = false;
       if (e.status === 425) { setTimeout(() => { canSkip = true; unlock(); }, Math.min((e.data.wait_ms || 1000) + 300, 6000)); return; }
+      if (inline) { $('[data-locked-text]').textContent = 'Could not open the prompt. Check your connection.'; showRetry(); return; }
       if (e.status === 410) { location.reload(); return; }
       if (e.status === 404) {
         closeAd(); box.hidden = true;
@@ -151,6 +177,36 @@
       skipBtn.disabled = false;
       skipBtn.textContent = 'Try again';
     }
+  }
+
+  /* Some browsers hide pop-ups that look like ads (Opera's built-in blocker, extensions). If ours isn't really
+     on screen, never leave the visitor stuck: count down inside the prompt box instead. */
+  const introHidden = () => {
+    if (intro.hidden) return false;
+    const cs = getComputedStyle(intro), r = intro.getBoundingClientRect();
+    const frame = intro.firstElementChild && intro.firstElementChild.getBoundingClientRect();
+    return cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.1 || r.width < 40 || r.height < 40 || (frame && frame.height < 40);
+  };
+  function goInline() {
+    if (inline || intro.hidden) return;
+    inline = true;
+    closeAd();
+    $('[data-locked-text]').textContent = 'Opening in ' + data.skip_seconds + ' s…';
+    startCountdown();
+    if (canSkip) unlock();
+  }
+  // Blockers can hide it at any moment (some apply their rules late), so keep checking while it should be open
+  function watchIntro() {
+    const check = () => { if (inline || intro.hidden) { clearInterval(t); return; } if (introHidden()) { clearInterval(t); goInline(); } };
+    const t = setInterval(check, 700);
+    setTimeout(check, 150);
+  }
+  function showRetry() {
+    if ($('[data-retry]')) return;
+    const b = document.createElement('button');
+    b.className = 'btn btn--ink btn--sm'; b.type = 'button'; b.textContent = 'Try again'; b.dataset.retry = '';
+    b.addEventListener('click', () => location.reload());
+    $('[data-locked]').append(document.createElement('br'), b);
   }
 
   function showImageAd() {
@@ -169,11 +225,12 @@
   }
 
   function showAd() {
-    ad.hidden = false;
-    document.body.classList.add('is-ad');
+    intro.hidden = false;
+    document.body.classList.add('is-intro');
     $('[data-count]').textContent = data.skip_seconds;
     const many = data.count > 1;
-    $('[data-ad-label]').textContent = (many ? 'Your ' + data.count + ' prompts are' : 'Your prompt is') + ' ready right after this ' + (isImage() ? 'ad' : 'video');
+    $('[data-intro-label]').textContent = (many ? 'Your ' + data.count + ' prompts are' : 'Your prompt is') + ' ready right after this ' + (isImage() ? 'ad' : 'video');
+    watchIntro();
     if (isImage()) return showImageAd();
     video.src = data.video.url;
     video.addEventListener('playing', startCountdown, { once: true });
@@ -198,9 +255,9 @@
     e.currentTarget.textContent = video.muted ? '🔇 Tap for sound' : '🔊 Sound on';
   });
   // Keep keyboard focus inside the video pop-up while it is open
-  ad.addEventListener('keydown', (e) => {
+  intro.addEventListener('keydown', (e) => {
     if (e.key !== 'Tab') return;
-    const f = [...ad.querySelectorAll('button:not([hidden]):not(:disabled)')];
+    const f = [...intro.querySelectorAll('button:not([hidden]):not(:disabled)')];
     if (!f.length) { e.preventDefault(); return; }
     const i = f.indexOf(document.activeElement);
     if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
@@ -209,7 +266,16 @@
 
   /* ---------- Start ---------- */
   (async () => {
-    try { data = await api('GET'); } catch (e) {
+    // A slow network (or a data-saving browser such as Opera Mini) must not leave "Loading…" forever
+    const slow = setTimeout(() => {
+      showError('This is taking longer than usual. Check your internet connection, or open the link in Chrome.');
+      const b = document.createElement('button');
+      b.className = 'btn btn--yellow btn--sm'; b.type = 'button'; b.textContent = 'Reload'; b.style.marginLeft = '10px';
+      b.addEventListener('click', () => location.reload());
+      $('[data-error]').append(b);
+    }, 12000);
+    try { data = await api('GET'); clearTimeout(slow); $('[data-error]').hidden = true; } catch (e) {
+      clearTimeout(slow);
       $('[data-title]').textContent = e.status === 404 ? 'Prompt not found' : 'Could not load the prompt';
       showError(e.status === 404 ? 'This prompt is no longer available. See the course page for more.' : 'Check your internet connection and reload the page.');
       box.hidden = true;
