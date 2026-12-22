@@ -1,0 +1,8 @@
+[Unit]
+Description=Back up the AI Accounting database and ad videos
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/srv/ai-accounting/deploy/backup-mongo.sh

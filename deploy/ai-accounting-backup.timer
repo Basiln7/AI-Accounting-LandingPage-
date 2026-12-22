@@ -1,6 +1,6 @@
 # Runs the backup every night at 02:30 (server time); catches up after downtime.
 [Unit]
-Description=Nightly aiaccounting database backup
+Description=Nightly AI Accounting backup
 
 [Timer]
 OnCalendar=*-*-* 02:30:00

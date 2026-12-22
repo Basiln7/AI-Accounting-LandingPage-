@@ -1,18 +1,16 @@
 # systemd service: keeps the app running, restarts it on crash and at boot.
-#   sudo cp deploy/aiaccounting.service /etc/systemd/system/ && sudo systemctl daemon-reload
-#   sudo systemctl enable --now aiaccounting
-#   logs: sudo journalctl -u aiaccounting -f
+# Installed by deploy/install.sh. Logs: sudo journalctl -u ai-accounting -f
 [Unit]
 Description=The Ai Accounting course site (Node)
-After=network-online.target mongod.service
+After=network-online.target docker.service
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=aiaccounting
-Group=aiaccounting
-WorkingDirectory=/srv/aiaccounting
-EnvironmentFile=/etc/aiaccounting/aiaccounting.env
+User=ai-accounting
+Group=ai-accounting
+WorkingDirectory=/srv/ai-accounting
+EnvironmentFile=/etc/ai-accounting/app.env
 Environment=NODE_ENV=production
 ExecStart=/usr/bin/node scripts/server.mjs
 Restart=always
@@ -36,7 +34,7 @@ RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 CapabilityBoundingSet=
 UMask=0077
 # The only folder the app may write to: uploaded ad videos (UPLOAD_DIR)
-ReadWritePaths=/var/lib/aiaccounting/uploads
+ReadWritePaths=/var/lib/ai-accounting/uploads
 
 [Install]
 WantedBy=multi-user.target
