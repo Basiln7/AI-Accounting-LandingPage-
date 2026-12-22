@@ -20,7 +20,9 @@ export function slugProblem(slug) {
 }
 
 /* ---------------- Validation ---------------- */
-export const MAX_PROMPT = 20000;
+export const MAX_PROMPT = 20000;          // characters in one prompt
+export const MAX_ITEMS = 20;              // prompts on one page
+export const MAX_TOTAL = 100000;          // characters in all prompts of a page together
 export const MAX_SKIP = 60;
 const text = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').slice(0, max);
 
@@ -42,10 +44,20 @@ export function cleanPrompt(body, { partial = false } = {}) {
     if (!out.title) throw new HttpError(400, 'Give the page a title.');
   }
   if (!partial || has('description')) out.description = text(body.description, 400).trim();
-  if (!partial || has('prompt')) {
-    out.prompt = text(body.prompt, MAX_PROMPT + 1).replace(/\r\n?/g, '\n').replace(/^\n+|\s+$/g, '');
-    if (!out.prompt) throw new HttpError(400, 'Paste the prompt text.');
-    if (out.prompt.length > MAX_PROMPT) throw new HttpError(400, `The prompt is too long (max ${MAX_PROMPT.toLocaleString('en')} characters).`);
+  // Prompts, shown on the page in this order (1, 2, 3 …). Older forms sent a single "prompt".
+  if (!partial || has('prompts') || has('prompt')) {
+    const raw = has('prompts') ? body.prompts : [{ description: '', prompt: body.prompt }];
+    if (!Array.isArray(raw)) throw new HttpError(400, 'Invalid form data.');
+    if (raw.length > MAX_ITEMS) throw new HttpError(400, `A page can have at most ${MAX_ITEMS} prompts.`);
+    out.items = raw.map((it, i) => {
+      if (!it || typeof it !== 'object' || Array.isArray(it) || (it.prompt != null && typeof it.prompt !== 'string') || (it.description != null && typeof it.description !== 'string')) throw new HttpError(400, 'Invalid form data.');
+      const prompt = text(it.prompt, MAX_PROMPT + 1).replace(/\r\n?/g, '\n').replace(/^\n+|\s+$/g, '');
+      if (!prompt) throw new HttpError(400, raw.length > 1 ? `Prompt ${i + 1} is empty. Paste its text or remove it.` : 'Paste the prompt text.');
+      if (prompt.length > MAX_PROMPT) throw new HttpError(400, `Prompt ${i + 1} is too long (max ${MAX_PROMPT.toLocaleString('en')} characters).`);
+      return { description: text(it.description, 300).replace(/\s+/g, ' ').trim(), prompt };
+    });
+    if (!out.items.length) throw new HttpError(400, 'Paste the prompt text.');
+    if (out.items.reduce((n, it) => n + it.prompt.length, 0) > MAX_TOTAL) throw new HttpError(400, `All prompts together are too long (max ${MAX_TOTAL.toLocaleString('en')} characters).`);
   }
   if (!partial || has('video_id')) {
     const v = body.video_id;
@@ -70,6 +82,10 @@ export function cleanPrompt(body, { partial = false } = {}) {
   return out;
 }
 
+/** The prompts of a page, in order. Pages saved before multiple prompts existed have one "prompt". */
+export const promptItems = (p) => (Array.isArray(p.items) && p.items.length ? p.items : [{ description: '', prompt: p.prompt || '' }])
+  .map((it) => ({ description: it.description || '', prompt: it.prompt }));
+
 /* ---------------- Unlock tickets: the server decides when the skip time is over ---------------- */
 const ticketKey = () => {
   const { secret } = config();
@@ -93,10 +109,14 @@ export function ticketWait(ticket, slug, skipSeconds, now = Date.now()) {
   return Math.max(0, skipSeconds * 1000 - 750 - age);   // 0.75 s grace for network delay
 }
 
-/* ---------------- Videos ---------------- */
+/* ---------------- Ads: videos and images (stored in the "videos" collection, kind = video | image) ---------------- */
 export const VIDEO_TYPES = { 'video/mp4': 'mp4', 'video/webm': 'webm' };
-export const EXT_TYPES = { mp4: 'video/mp4', webm: 'video/webm' };
+// No SVG: it can carry scripts. These four are plain pictures every phone shows.
+export const IMAGE_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
+export const EXT_TYPES = { mp4: 'video/mp4', webm: 'video/webm', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
+export const mediaKind = (mime) => (String(mime).startsWith('image/') ? 'image' : 'video');
 export const maxVideoBytes = () => Math.max(1, Number(process.env.MAX_VIDEO_MB) || 200) * 1024 * 1024;
+export const maxImageBytes = () => Math.max(1, Number(process.env.MAX_IMAGE_MB) || 15) * 1024 * 1024;
 export const uploadDir = () => path.resolve(process.env.UPLOAD_DIR || path.join(process.cwd(), 'uploads'));
 export const videoFile = (v) => path.join(uploadDir(), `${String(v._id)}.${v.ext}`);
 export const videoUrl = (v) => `/media/${String(v._id)}.${v.ext}`;
@@ -110,6 +130,15 @@ export function sniffVideo(head) {
   }
   if (head.length >= 4 && head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) return { type: 'video/webm', ext: 'webm' };
   return { error: 'Only MP4 or WebM videos can be uploaded.' };
+}
+
+/** Same for pictures: JPEG, PNG, WebP or GIF, recognised from their first bytes. */
+export function sniffImage(head) {
+  if (head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return { type: 'image/jpeg', ext: 'jpg' };
+  if (head.length >= 8 && head.toString('hex', 0, 8) === '89504e470d0a1a0a') return { type: 'image/png', ext: 'png' };
+  if (head.length >= 12 && head.toString('latin1', 0, 4) === 'RIFF' && head.toString('latin1', 8, 12) === 'WEBP') return { type: 'image/webp', ext: 'webp' };
+  if (head.length >= 6 && /^GIF8[79]a$/.test(head.toString('latin1', 0, 6))) return { type: 'image/gif', ext: 'gif' };
+  return { error: 'Only JPG, PNG, WebP or GIF images can be uploaded.' };
 }
 
 /* ---------------- Collections ---------------- */

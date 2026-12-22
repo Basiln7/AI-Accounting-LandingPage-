@@ -80,7 +80,7 @@ a { color: inherit; }
 }
 .p-box__head { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
 .p-box__head h2 { margin: 0; font-family: var(--font-display); font-weight: 400; text-transform: uppercase; font-size: 22px; }
-.p-box__text {
+.p-box__text, .p-item__text {
   margin: 0; max-height: min(60vh, 520px); overflow: auto;
   background: var(--white); border: var(--border); border-radius: 14px; padding: 18px;
   font-family: var(--font-mono); font-size: 15px; line-height: 1.6;
@@ -92,6 +92,18 @@ a { color: inherit; }
   border: 3px dashed var(--ink); border-radius: 14px;
 }
 .p-box__how { margin: 12px 2px 0; font-size: 14px; font-weight: 600; }
+/* Several prompts: numbered blocks, each with its own Copy button */
+.p-items { display: grid; gap: 18px; }
+.p-item { display: grid; gap: 10px; }
+.p-item__head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.p-item__num {
+  display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 50%;
+  background: var(--ink); color: var(--yellow); font-family: var(--font-display); font-size: 17px;
+}
+.p-item__desc { margin: 0; flex: 1; min-width: 160px; font-weight: 800; font-size: 16px; line-height: 1.35; }
+.p-item__desc.has-ml { line-height: 1.6; }
+.p-items.is-many .p-item + .p-item { padding-top: 18px; border-top: 3px dashed rgba(11,11,11,.35); }
+.p-item__text { max-height: min(50vh, 440px); }
 .p-box.is-revealed { animation: pop .45s cubic-bezier(.2, 1.4, .4, 1); }
 @keyframes pop { from { transform: scale(.97); } to { transform: none; } }
 
@@ -121,7 +133,7 @@ a { color: inherit; }
   .p-head { justify-content: center; margin-top: 18px; }
   .p-logo img { width: 150px; }
   .p-box { padding: 18px 14px; box-shadow: 6px 6px 0 var(--ink); }
-  .p-box__head .btn { width: 100%; }
+  .p-box__head .btn, .p-item__head .btn { width: 100%; }
 }
 
 /* Video pop-up */
@@ -133,6 +145,7 @@ a { color: inherit; }
   position: relative; width: min(920px, 100%); background: #000; overflow: hidden;
   border: 3px solid var(--yellow); border-radius: 18px; box-shadow: 10px 10px 0 var(--ink);
 }
+.p-ad__image { display: block; width: 100%; max-height: calc(100vh - 140px); object-fit: contain; background: #000; }
 .p-ad__video { display: block; width: 100%; max-height: calc(100vh - 140px); background: #000; }
 .p-ad__progress { height: 5px; background: rgba(255,255,255,.18); }
 .p-ad__progress i { display: block; height: 100%; width: 0; background: var(--yellow); transition: width .25s linear; }

@@ -280,3 +280,17 @@ code { background: var(--paper); padding: 1px 6px; border-radius: 4px; }
 .pw-row input { flex: 1; min-width: 0; font-family: ui-monospace, Consolas, monospace; }
 .twofa-on { color: var(--green); font-weight: 700; }
 .twofa-off { color: var(--red); font-weight: 700; }
+
+/* Prompt pages: several prompts per page, in order */
+.prompt-items { display: grid; gap: 14px; }
+.prompt-item { border: var(--border); border-radius: 14px; padding: 14px 16px 16px; background: #fffdf5; display: grid; gap: 10px; box-shadow: 3px 3px 0 var(--ink); }
+.prompt-item .field { margin-bottom: 0; }
+.prompt-item__head { display: flex; align-items: center; gap: 10px; }
+.prompt-item__num { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 50%; background: var(--yellow); border: 2px solid var(--ink); font-weight: 800; }
+.prompt-item__head strong { font-size: 15px; }
+.prompt-item__head .spacer { flex: 1; }
+.prompt-items__add { justify-self: start; }
+.muted-inline { font-family: "DM Sans", system-ui, sans-serif; font-size: 14px; font-weight: 600; text-transform: none; color: var(--muted); letter-spacing: 0; }
+.video-card img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #111; display: block; border-bottom: var(--border); }
+.kind-tag { display: inline-block; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; border: 1.5px solid var(--ink); border-radius: 999px; padding: 0 7px; margin-right: 6px; background: #dfe5ff; }
+.kind-tag--image { background: #ffe9a8; }

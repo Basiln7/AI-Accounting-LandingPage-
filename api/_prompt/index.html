@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Baloo+Chettan+2:wght@600;800&family=Bowlby+One&family=DM+Sans:opsz,wght@9..40,400..800&family=Noto+Sans+Malayalam:wght@400..800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/prompt.css?v=2" />
+  <link rel="stylesheet" href="/css/prompt.css?v=3" />
 </head>
 <body>
   <header class="p-head">
@@ -39,31 +39,33 @@
     <p class="p-error" data-error role="alert" hidden></p>
   </main>
 
-  <!-- The prompt box (moved to the top or bottom slot by the script) -->
+  <!-- The prompt box (moved to the top or bottom slot by the script). With several prompts, each gets its own
+       numbered block and Copy button (1, 2, 3 … in the order they were added). -->
   <section class="p-box" data-box aria-labelledby="box-h">
     <div class="p-box__head">
-      <h2 id="box-h">Your prompt</h2>
-      <button class="btn btn--ink" type="button" data-copy disabled>Copy prompt</button>
+      <h2 id="box-h" data-box-title>Your prompt</h2>
+      <button class="btn btn--ink" type="button" data-copy="0" data-copy-main disabled>Copy prompt</button>
     </div>
-    <p class="p-box__locked" data-locked><span aria-hidden="true">🔒</span> Your prompt appears here after the short video.</p>
-    <pre class="p-box__text" data-text tabindex="0" hidden></pre>
+    <p class="p-box__locked" data-locked><span aria-hidden="true">🔒</span> <span data-locked-text>Your prompt appears here after the short video.</span></p>
+    <div class="p-items" data-items hidden></div>
     <p class="p-box__how" data-how hidden>Paste it into ChatGPT, Gemini or Claude, then fill in the parts in [brackets].</p>
   </section>
 
   <!-- Phones: copy button always within reach -->
   <div class="p-sticky" data-sticky hidden>
-    <button class="btn btn--yellow" type="button" data-copy disabled>Copy prompt</button>
+    <button class="btn btn--yellow" type="button" data-copy="0" disabled>Copy prompt</button>
   </div>
 
-  <!-- Video before the prompt -->
-  <div class="p-ad" data-ad role="dialog" aria-modal="true" aria-label="Short video from The Ai Accounting" hidden>
+  <!-- Ad before the prompt: a video, or an image shown for the skip time -->
+  <div class="p-ad" data-ad role="dialog" aria-modal="true" aria-label="Short ad from The Ai Accounting" hidden>
     <div class="p-ad__frame">
       <video class="p-ad__video" data-video playsinline muted preload="auto"></video>
+      <img class="p-ad__image" data-image alt="Ad from The Ai Accounting" hidden />
       <button class="p-ad__play" type="button" data-play hidden>▶ Play video</button>
       <button class="p-ad__sound" type="button" data-sound>🔇 Tap for sound</button>
       <div class="p-ad__progress" aria-hidden="true"><i data-progress></i></div>
       <div class="p-ad__bar">
-        <span class="p-ad__label">Your prompt is ready right after this video</span>
+        <span class="p-ad__label" data-ad-label>Your prompt is ready right after this video</span>
         <button class="p-ad__skip" type="button" data-skip disabled>Skip in <b data-count>5</b></button>
       </div>
     </div>
@@ -73,6 +75,6 @@
     <p>© <span data-year></span> The Ai Accounting · <a href="/" data-course>AI for Accountants course</a></p>
   </footer>
 
-  <script src="/js/prompt.js?v=3" defer></script>
+  <script src="/js/prompt.js?v=4" defer></script>
 </body>
 </html>

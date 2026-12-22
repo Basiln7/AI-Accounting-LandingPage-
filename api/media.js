@@ -1,4 +1,4 @@
-// /media/<id>.<mp4|webm> — plays uploaded ad videos. Supports HTTP Range requests, which browsers use to
+// /media/<id>.<mp4|webm|jpg|png|webp|gif> — serves uploaded ads (videos and images). Supports HTTP Range requests, which browsers use to
 // seek and which iPhones require before they play a video at all. Only files listed in the videos
 // collection are served; the path is built from a database id, never from the request.
 import fs from 'node:fs';
@@ -10,7 +10,7 @@ function notFound(res) { res.statusCode = 404; res.setHeader('Content-Type', 'te
 
 export default async function media(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.statusCode = 405; res.setHeader('Allow', 'GET, HEAD'); return res.end(); }
-  const m = new URL(req.url, 'http://x').pathname.match(/^\/media\/([a-f0-9]{24})\.(mp4|webm)$/);
+  const m = new URL(req.url, 'http://x').pathname.match(/^\/media\/([a-f0-9]{24})\.(mp4|webm|jpg|png|webp|gif)$/);
   if (!m) return notFound(res);
   const v = await (await promptsDb()).collection('videos').findOne({ _id: new ObjectId(m[1]), ext: m[2] });
   if (!v) return notFound(res);

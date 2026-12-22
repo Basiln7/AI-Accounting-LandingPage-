@@ -134,7 +134,7 @@ check('unknown address → 404', r.status === 404, r.status);
 r = await call('GET', '/api/prompt?slug=' + slugA, undefined, { auth: false });
 const t = r.data?.ticket;
 check('page data: title, video, skip time, ticket', r.status === 200 && r.data.video?.url === video.url && r.data.skip_seconds === 3 && !!t && r.data.copy_position === 'bottom', r.status + ' ' + r.text.slice(0, 160));
-check('page data does NOT include the prompt yet', r.data && !('prompt' in r.data));
+check('page data does NOT include the prompts yet', r.data && !('prompt' in r.data) && !('prompts' in r.data) && r.data.count === 1);
 r = await call('POST', '/api/prompt?slug=' + slugA + '&action=unlock', { ticket: t }, { auth: false });
 check('unlock before the skip time → 425 (enforced by the server)', r.status === 425 && r.data?.wait_ms > 1000, r.status + ' ' + r.text);
 const parts = t.split('.');
@@ -146,14 +146,14 @@ r = await call('POST', '/api/prompt?slug=' + slugA + '&action=unlock', { ticket:
 check('object as ticket refused', r.status === 400, r.status);
 await sleep(2600);
 r = await call('POST', '/api/prompt?slug=' + slugA + '&action=unlock', { ticket: t }, { auth: false });
-check('unlock after the skip time → the exact prompt', r.status === 200 && r.data?.prompt === PROMPT, r.status + ' ' + r.text.slice(0, 100));
+check('unlock after the skip time → the exact prompt', r.status === 200 && r.data?.prompts?.length === 1 && r.data.prompts[0].prompt === PROMPT, r.status + ' ' + r.text.slice(0, 100));
 r = await call('POST', '/api/prompt?slug=' + slugA + '&action=copy', {}, { auth: false });
 check('copy counted', r.status === 200, r.status);
 r = await call('POST', '/api/prompt?slug=' + slugA + '&action=copy', {}, { auth: false, xhr: false });
 check('public POST without the fetch header refused (CSRF)', r.status === 403, r.status);
 
 r = await call('GET', '/api/prompt?slug=' + slugB, undefined, { auth: false });
-check('page without video: prompt shown at once', r.status === 200 && r.data?.prompt === 'Free prompt' && r.data.video === null && r.data.skip_seconds === 0, r.text.slice(0, 120));
+check('page without video: prompt shown at once', r.status === 200 && r.data?.prompts?.[0]?.prompt === 'Free prompt' && r.data.video === null && r.data.skip_seconds === 0, r.text.slice(0, 120));
 
 // --- Statistics and publishing
 r = await call('GET', '/api/prompts');
@@ -169,7 +169,77 @@ check('hidden page → 404 (page and API)', r.status === 404 && r2.status === 40
 r = await call('PATCH', '/api/prompts?id=' + page.id, { published: true, skip_seconds: 0 });
 check('page edited (published, skip 0)', r.status === 200 && r.data.prompt.skip_seconds === 0, r.status);
 r = await call('GET', '/api/prompt?slug=' + slugA, undefined, { auth: false });
-check('skip time 0 → prompt at once', r.data?.prompt === PROMPT, r.text.slice(0, 80));
+check('skip time 0 → prompt at once', r.data?.prompts?.[0]?.prompt === PROMPT, r.text.slice(0, 80));
+
+// --- Several prompts on one page (shown 1, 2, 3 … in the order they were added)
+{
+  const slugM = slugA + '-many';
+  const items = [
+    { description: 'Step 1: clean the data', prompt: 'First prompt\nline 2' },
+    { description: 'ഘട്ടം 2', prompt: 'Second prompt' },
+    { description: '', prompt: 'Third prompt' }
+  ];
+  r = await call('POST', '/api/prompts', { slug: slugM, title: 'Many', prompts: [...items, { description: 'x', prompt: '   ' }] });
+  check('an empty prompt in the list is refused', r.status === 400 && /Prompt 4/.test(r.data?.error), r.status + ' ' + r.data?.error);
+  r = await call('POST', '/api/prompts', { slug: slugM, title: 'Many', prompts: Array.from({ length: 21 }, (_, i) => ({ prompt: 'p' + i })) });
+  check('more than 20 prompts refused', r.status === 400, r.status);
+  r = await call('POST', '/api/prompts', { slug: slugM, title: 'Many', prompts: 'not a list' });
+  check('prompts must be a list', r.status === 400, r.status);
+  r = await call('POST', '/api/prompts', { slug: slugM, title: 'Many', prompts: [{ prompt: { $ne: '' } }] });
+  check('operator injection in a prompt refused', r.status === 400, r.status);
+  r = await call('POST', '/api/prompts', { slug: slugM, title: 'Many', prompts: Array.from({ length: 6 }, () => ({ prompt: 'x'.repeat(19000) })) });
+  check('all prompts together over 100,000 characters refused', r.status === 400, r.status);
+  r = await call('POST', '/api/prompts', { slug: slugM, title: 'Many', prompts: items, video_id: '' });
+  const pageM = r.data?.prompt;
+  check('page with 3 prompts created, order kept', r.status === 201 && pageM?.prompts?.map((x) => x.prompt).join('|') === 'First prompt\nline 2|Second prompt|Third prompt', r.status + ' ' + r.text.slice(0, 160));
+  r = await call('GET', '/api/prompt?slug=' + slugM, undefined, { auth: false });
+  check('public page gets all 3 prompts in order with descriptions', r.data?.count === 3 && r.data.prompts?.map((x) => x.description).join('|') === 'Step 1: clean the data|ഘട്ടം 2|', r.text.slice(0, 200));
+  r = await call('PATCH', '/api/prompts?id=' + pageM.id, { prompts: [items[2], items[0]] });
+  check('editing replaces the list (removed and reordered)', r.status === 200 && r.data.prompt.prompts.map((x) => x.prompt).join('|') === 'Third prompt|First prompt\nline 2', r.status);
+  // A page saved before multiple prompts existed (one "prompt" field) still works
+  r = await call('PATCH', '/api/prompts?id=' + pageM.id, { prompt: 'Old style single prompt' });
+  check('older single-prompt form still accepted', r.status === 200 && r.data.prompt.prompts.length === 1 && r.data.prompt.prompts[0].prompt === 'Old style single prompt', r.status);
+  await call('DELETE', '/api/prompts?id=' + pageM.id);
+}
+
+// --- Image ads (JPG, PNG, WebP, GIF), shown for the skip time like a video
+{
+  const png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), crypto.randomBytes(200)]);
+  r = await upload(png, 'image/svg+xml', 'x.svg');
+  check('SVG refused (can carry scripts)', r.status === 415, r.status);
+  r = await upload(Buffer.concat([Buffer.from('<svg onload=alert(1)>'), crypto.randomBytes(200)]), 'image/png', 'fake.png');
+  check('non-image bytes called PNG refused', r.status === 415, r.status);
+  r = await upload(Buffer.concat([png, crypto.randomBytes(3000)]), 'video/mp4', 'pic.mp4');
+  check('image bytes sent as a video refused', r.status === 415, r.status);
+  r = await upload(png, 'image/png', 'Banner 1.png', { auth: false });
+  check('image upload needs login', r.status === 401, r.status);
+  r = await call('POST', '/api/videos?name=banner.png&label=' + encodeURIComponent('Image ad'), undefined, { raw: png, headers: { 'Content-Type': 'image/png' } });
+  const img = r.data?.video;
+  check('PNG image uploaded', r.status === 201 && img?.kind === 'image' && /\.png$/.test(img.url) && img.name === 'Image ad', r.status + ' ' + r.text.slice(0, 160));
+  const jpg = Buffer.concat([Buffer.from('ffd8ffe0', 'hex'), crypto.randomBytes(200)]);
+  r = await upload(jpg, 'image/jpeg', 'photo.jpg');
+  check('JPG image uploaded', r.status === 201 && r.data?.video?.kind === 'image' && /\.jpg$/.test(r.data.video.url), r.status);
+  if (r.data?.video) await call('DELETE', '/api/videos?id=' + r.data.video.id);
+  r = await call('GET', img.url, undefined, { auth: false });
+  check('image served publicly as image/png', r.status === 200 && r.res.headers.get('content-type') === 'image/png', r.status + ' ' + r.res.headers.get('content-type'));
+  const slugI = slugA + '-img';
+  r = await call('POST', '/api/prompts', { slug: slugI, title: 'Image ad page', prompts: [{ prompt: 'One' }, { prompt: 'Two' }], video_id: img.id, skip_seconds: 2 });
+  const pageI = r.data?.prompt;
+  check('page with an image ad created', r.status === 201, r.status + ' ' + r.text.slice(0, 120));
+  r = await call('GET', '/api/prompt?slug=' + slugI, undefined, { auth: false });
+  const ti = r.data?.ticket;
+  check('page data: image ad, 2 prompts, nothing revealed yet', r.data?.video?.kind === 'image' && r.data.video.url === img.url && r.data.count === 2 && !r.data.prompts, r.text.slice(0, 200));
+  r = await call('POST', '/api/prompt?slug=' + slugI + '&action=unlock', { ticket: ti }, { auth: false });
+  check('image ad: unlock before the skip time → 425', r.status === 425, r.status);
+  await sleep(1800);
+  r = await call('POST', '/api/prompt?slug=' + slugI + '&action=unlock', { ticket: ti }, { auth: false });
+  check('image ad: both prompts after the skip time', r.status === 200 && r.data?.prompts?.map((x) => x.prompt).join('|') === 'One|Two', r.status + ' ' + r.text.slice(0, 120));
+  r = await call('DELETE', '/api/videos?id=' + img.id);
+  check('an image in use cannot be deleted', r.status === 409, r.status);
+  await call('DELETE', '/api/prompts?id=' + pageI.id);
+  r = await call('DELETE', '/api/videos?id=' + img.id);
+  check('unused image deleted', r.status === 200, r.status);
+}
 
 // --- Clean up (and the "in use" rule)
 r = await call('DELETE', '/api/videos?id=' + video.id);

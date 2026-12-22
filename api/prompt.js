@@ -1,11 +1,11 @@
 // /api/prompt — public, used by the prompt page /<slug>.
-//   GET  ?slug=…                    title, video, skip time and an unlock ticket (the prompt text itself only
-//                                    when there is no video to watch)
-//   POST ?slug=…&action=unlock      { ticket } → the prompt text, once the skip time has passed (checked here,
+//   GET  ?slug=…                    title, ad (video or image), skip time, how many prompts, and an unlock ticket
+//                                    (the prompts themselves only when there is no ad to watch)
+//   POST ?slug=…&action=unlock      { ticket } → the prompts, once the skip time has passed (checked here,
 //                                    so it can't be skipped in the browser)
 //   POST ?slug=…&action=copy        counts a copy (statistics)
 import { handler, send, readJson, query, HttpError } from './_lib/core.js';
-import { SLUG_RE, publishedPrompt, promptsDb, issueTicket, ticketWait, videoUrl } from './_lib/prompts.js';
+import { SLUG_RE, publishedPrompt, promptsDb, issueTicket, ticketWait, videoUrl, promptItems, mediaKind } from './_lib/prompts.js';
 
 async function load(req) {
   const slug = String(query(req).get('slug') || '').toLowerCase();
@@ -24,14 +24,16 @@ export default handler({
     const d = await promptsDb();
     const video = p.video_id ? await d.collection('videos').findOne({ _id: p.video_id }) : null;
     const skip = video ? (p.skip_seconds ?? 5) : 0;
+    const items = promptItems(p);
     await bump(p, 'views');
     send(res, 200, {
       slug: p.slug, title: p.title, description: p.description || '', copy_position: p.copy_position || 'top',
-      video: video ? { url: videoUrl(video), type: video.mime } : null,
+      video: video ? { url: videoUrl(video), type: video.mime, kind: mediaKind(video.mime) } : null,
       skip_seconds: skip,
+      count: items.length,
       ticket: issueTicket(p.slug),
       // Nothing to watch → no reason to wait
-      prompt: skip === 0 ? p.prompt : undefined
+      prompts: skip === 0 ? items : undefined
     });
   },
 
@@ -46,6 +48,6 @@ export default handler({
     const wait = ticketWait(ticket, p.slug, video ? (p.skip_seconds ?? 5) : 0);
     if (wait > 0) return send(res, 425, { error: 'Please watch a little longer.', wait_ms: wait });
     await bump(p, 'unlocks');
-    send(res, 200, { prompt: p.prompt });
+    send(res, 200, { prompts: promptItems(p) });
   }
 });

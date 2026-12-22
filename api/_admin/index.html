@@ -126,7 +126,7 @@
       <div class="card int-intro">
         <div>
           <h2>Prompt pages for your ads</h2>
-          <p class="muted">Each prompt gets its own page, like <code><span data-origin></span>/prompt1</code>. Use that link in an Instagram or Facebook ad. Visitors first see your video, with a countdown before they can skip. Then the prompt appears in a yellow box with a <strong>Copy</strong> button.</p>
+          <p class="muted">Each prompt gets its own page, like <code><span data-origin></span>/prompt1</code>. Use that link in an Instagram or Facebook ad. Visitors first see your ad (a video or an image), with a countdown before they can skip. Then the prompts appear in a yellow box, numbered 1, 2, 3 …, each with its own <strong>Copy</strong> button.</p>
         </div>
         <button class="btn btn--yellow" type="button" data-prompt-add>+ New prompt page</button>
       </div>
@@ -134,22 +134,22 @@
       <h2 class="section-title">Prompt pages</h2>
       <div class="table-wrap">
         <table class="table">
-          <thead><tr><th>Page</th><th>Video</th><th>Skip</th><th>Views</th><th>Watched</th><th>Copies</th><th>Live</th><th><span class="sr-only">Actions</span></th></tr></thead>
+          <thead><tr><th>Page</th><th>Ad</th><th>Skip</th><th>Views</th><th>Watched</th><th>Copies</th><th>Live</th><th><span class="sr-only">Actions</span></th></tr></thead>
           <tbody data-prompts></tbody>
         </table>
         <p class="empty" data-prompts-empty hidden>No prompt pages yet. Press <strong>+ New prompt page</strong> to make your first one.</p>
       </div>
-      <p class="count"><strong>Watched</strong> counts visitors who reached the prompt, after the video or by skipping it.</p>
+      <p class="count"><strong>Watched</strong> counts visitors who reached the prompts, after the ad or by skipping it.</p>
 
       <div class="toolbar toolbar--log">
-        <h2 class="section-title">Video library</h2>
+        <h2 class="section-title">Ad library <small class="muted-inline">videos and images</small></h2>
         <span class="spacer"></span>
-        <label class="video-label-field"><span>Video name <small>(optional)</small></span><input type="text" maxlength="60" placeholder="e.g. Ad 1" data-video-label /></label>
-        <label class="btn btn--yellow btn--sm upload-btn">⬆ Upload video<input type="file" accept="video/mp4,video/webm,.mp4,.webm" data-video-file hidden /></label>
+        <label class="video-label-field"><span>Ad name <small>(optional)</small></span><input type="text" maxlength="60" placeholder="e.g. Ad 1" data-video-label /></label>
+        <label class="btn btn--yellow btn--sm upload-btn">⬆ Upload video or image<input type="file" accept="video/mp4,video/webm,.mp4,.webm,image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif" data-video-file hidden /></label>
       </div>
       <div class="upload-progress" data-upload hidden><span data-upload-name></span><progress max="1" value="0" data-upload-bar></progress><span data-upload-pct></span></div>
       <div class="videos" data-videos></div>
-      <p class="empty empty--card" data-videos-empty hidden>No videos yet. Upload an MP4 (best: H.264, 720p, under 50 MB, so it starts fast on phones).</p>
+      <p class="empty empty--card" data-videos-empty hidden>No ads yet. Upload an MP4 video (best: H.264, 720p, under 50 MB) or an image (JPG, PNG, WebP or GIF, best 1080 px wide).</p>
     </section>
 
     <!-- INTEGRATIONS -->
@@ -275,10 +275,11 @@
         </label>
         <label class="field"><span>Title <small>(big heading on the page)</small></span><input name="title" maxlength="140" required placeholder="ChatGPT prompt for bank reconciliation" /></label>
       </div>
-      <label class="field"><span>Short description <small>(optional)</small></span><input name="description" maxlength="400" placeholder="Paste your bank statement and ledger: AI finds what doesn't match." /></label>
-      <label class="field"><span>Prompt <small data-prompt-count>0 / 20,000</small></span><textarea name="prompt" rows="9" maxlength="20000" required placeholder="Paste the prompt here. Line breaks are kept."></textarea></label>
+      <label class="field"><span>Short description <small>(optional, under the title)</small></span><input name="description" maxlength="400" placeholder="Paste your bank statement and ledger: AI finds what doesn't match." /></label>
+      <div class="prompt-items" data-prompt-items></div>
+      <button class="btn btn--sm prompt-items__add" type="button" data-prompt-item-add>+ Add another prompt</button>
       <div class="grid3">
-        <label class="field"><span>Ad video</span><select name="video_id" data-prompt-video></select></label>
+        <label class="field"><span>Ad <small>(video or image)</small></span><select name="video_id" data-prompt-video></select></label>
         <label class="field"><span>Skip after <small>(seconds)</small></span><input name="skip_seconds" type="number" min="0" max="60" step="1" value="5" required /></label>
         <label class="field"><span>Copy box position</span>
           <select name="copy_position"><option value="top">Top, under the title</option><option value="bottom">Bottom, after the course info</option></select>
