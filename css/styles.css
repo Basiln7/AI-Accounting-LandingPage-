@@ -881,3 +881,76 @@ html[lang="en"] :is(h1, h2) { hyphens: manual; }
   .mod__topics { margin: 0 14px; }
   .mod__topics li { font-size: 15px; }
 }
+
+/* ---------- Single plan (recorded course) ---------- */
+.plans.plans--single { grid-template-columns: minmax(0, 640px); justify-content: center; }
+.plans--single .plan { padding: 40px clamp(22px, 4vw, 44px) 32px; gap: 18px; transform: none; }
+.plans--single .plan__name { font-size: 26px; }
+.plans--single .plan__price { font-size: clamp(48px, 7vw, 64px); }
+.plans--single .plan__price s { font-size: 22px; }
+.plan__sub { margin: -6px 0 0; font-weight: 700; color: var(--yellow); }
+.plans--single .plan__list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 26px; }
+.plans--single .plan__btn { margin-top: 6px; }
+@media (max-width: 600px) {
+  .plans--single .plan__list { grid-template-columns: minmax(0, 1fr); }
+}
+.promo s { opacity: .7; }
+
+/* ---------- Enquiry form: dropdowns ---------- */
+.form__row--one { grid-template-columns: minmax(0, 1fr); }
+.field select {
+  appearance: none; -webkit-appearance: none; cursor: pointer;
+  padding-right: 52px; min-height: 52px; font-weight: 600;
+  background-color: var(--paper);
+  /* chevron in a round yellow button */
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230B0B0B' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"),
+    radial-gradient(circle, var(--yellow) 0 15px, var(--ink) 15.5px 17px, transparent 17.5px);
+  background-repeat: no-repeat, no-repeat;
+  background-position: right 18px center, right 9px center;
+  background-size: 14px 14px, 36px 36px;
+  transition: box-shadow .2s, background-color .2s, transform .15s;
+}
+.field select:hover { background-color: var(--white); box-shadow: 3px 3px 0 var(--ink); }
+.field select:focus { background-color: var(--white); box-shadow: 4px 4px 0 var(--blue); }
+.field select:active { transform: translate(1px, 1px); }
+/* "Choose one" still selected: show it as a hint, not an answer */
+.field select:has(option[value=""]:checked) { color: var(--muted); }
+.field select option { color: var(--ink); font-weight: 600; }
+
+/* Browsers with customizable dropdowns (Chrome, Edge, Opera 135+): style the open list too */
+@supports (appearance: base-select) {
+  .field select, .field select::picker(select) { appearance: base-select; }
+  .field select { display: flex; align-items: center; gap: 10px; padding-right: 9px; background-image: none; }
+  .field select::picker-icon {
+    content: ''; width: 36px; height: 36px; margin-left: auto; flex: none; border-radius: 50%;
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230B0B0B' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / 14px no-repeat,
+      var(--yellow);
+    border: 2px solid var(--ink); box-sizing: border-box; transition: rotate .2s;
+  }
+  .field select:open::picker-icon { rotate: 180deg; }
+  .field select:open { background-color: var(--white); box-shadow: 4px 4px 0 var(--blue); }
+  .field select::picker(select) {
+    border: 3px solid var(--ink); border-radius: 16px; background: var(--white);
+    box-shadow: 6px 6px 0 var(--ink); padding: 6px; margin-block: 8px;
+    opacity: 0; translate: 0 -6px;
+    transition: opacity .15s, translate .15s, overlay .15s allow-discrete, display .15s allow-discrete;
+  }
+  .field select:open::picker(select) { opacity: 1; translate: 0 0; }
+  @starting-style { .field select:open::picker(select) { opacity: 0; translate: 0 -6px; } }
+  .field select option {
+    display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 10px;
+    font-size: 16px; cursor: pointer; transition: background-color .12s;
+  }
+  .field select option:hover, .field select option:focus-visible { background: var(--paper); outline: none; }
+  .field select option:checked { background: var(--yellow); font-weight: 800; }
+  .field select option::checkmark { content: '✓'; order: 1; margin-left: auto; color: var(--blue); font-weight: 900; }
+  .field select option[value=""] { display: none; }   /* "Choose one" is the hint in the closed box, not an answer */
+}
+@media (prefers-reduced-motion: reduce) {
+  .field select, .field select::picker-icon, .field select::picker(select) { transition: none; }
+}
+
+#pricing .section__head { justify-content: center; text-align: center; }
+#pricing .section__head .h2 { margin-inline: auto; }

@@ -72,6 +72,7 @@
         <label><span class="sr-only">Plan</span>
           <select data-filter-plan>
             <option value="">All plans</option>
+            <option>Recorded course</option>
             <option>Self-paced</option>
             <option>Live batch</option>
             <option>Mentorship</option>
@@ -109,10 +110,6 @@
           <label class="field"><span>Instagram URL</span><input name="instagram" type="url" maxlength="200" placeholder="https://www.instagram.com/yourhandle" /></label>
           <label class="field"><span>YouTube URL <small>(optional — hidden if empty)</small></span><input name="youtube" type="url" maxlength="200" placeholder="https://www.youtube.com/@yourchannel" /></label>
           <label class="field"><span>Address / city</span><input name="address" type="text" maxlength="200" placeholder="Kochi, Kerala" /></label>
-        </div>
-        <h2>Course</h2>
-        <div class="grid2">
-          <label class="field"><span>Next batch start date <small>(shown as written)</small></span><input name="batch" type="text" maxlength="60" placeholder="5 January" /></label>
         </div>
         <div class="settings__actions">
           <button class="btn btn--yellow" type="submit">Save settings</button>
@@ -204,7 +201,7 @@
               <button class="btn btn--sm" type="button" data-smtp-sample="welcome">Welcome email</button>
             </div>
           </div>
-          <p class="muted smtp__hint">The phone, WhatsApp number and next batch date in these emails come from <strong>Site settings</strong>. When the student presses Reply, it goes to the email in Site settings. Each address gets at most one thank-you a day, and the welcome email only once.</p>
+          <p class="muted smtp__hint">The phone and WhatsApp number in these emails come from <strong>Site settings</strong>. When the student presses Reply, it goes to the email in Site settings. Each address gets at most one thank-you a day, and the welcome email only once.</p>
         </fieldset>
         <p class="muted smtp__hint"><strong>cPanel:</strong> server <code>mail.yourdomain.com</code>, port 465, SSL, username = the full email address. <strong>Gmail:</strong> <code>smtp.gmail.com</code>, 465, SSL, with an <em>app password</em> (not your normal password). For mail to land in the inbox, the sending domain needs SPF and DKIM records.</p>
         <div class="settings__actions">

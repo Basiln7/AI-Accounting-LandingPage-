@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Baloo+Chettan+2:wght@600;800&family=Bowlby+One&family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400&family=Noto+Sans+Malayalam:wght@400..800&family=Rubik+Dirt&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=14" />
+  <link rel="stylesheet" href="css/styles.css?v=17" />
   <script>
     /* Set language before first paint to avoid a flash of the wrong language */
     (function () {
@@ -36,7 +36,7 @@
 
   <!-- Promo bar -->
   <div class="promo">
-    <p><span class="promo__dot" aria-hidden="true"></span> <strong data-i18n="promo.label">Admissions open</strong> · <span data-i18n="promo.text">Next batch starts <span data-set="batch">5 January</span> · Limited seats</span> <a href="#enroll"><span data-i18n="promo.cta">Enroll now</span> <span aria-hidden="true">→</span></a></p>
+    <p><span class="promo__dot" aria-hidden="true"></span> <strong data-i18n="promo.label">Launch offer</strong> · <span data-i18n="promo.text">Full recorded course for ₹1,499 <s>₹9,999</s> · Start today</span> <a href="#enroll"><span data-i18n="promo.cta">Enroll now</span> <span aria-hidden="true">→</span></a></p>
   </div>
 
   <!-- Header -->
@@ -86,7 +86,7 @@
 
       <div class="container hero__grid">
         <div class="hero__copy">
-          <p class="eyebrow eyebrow--yellow" data-i18n="hero.eyebrow">Certification course · Live online</p>
+          <p class="eyebrow eyebrow--yellow" data-i18n="hero.eyebrow">Certification course · Recorded · Learn at your pace</p>
           <h1 class="hero__title" data-i18n="hero.title">Become the accountant who works with <span class="hl">AI</span>.</h1>
           <p class="hero__tagline" data-i18n="hero.tagline"><span lang="ml">അക്കൗണ്ടിംഗ് ഇനി AI-യോടൊപ്പം — മലയാളത്തിൽ പഠിക്കാം.</span></p>
           <p class="hero__sub" data-i18n="hero.sub">A practical upskill program in English and Malayalam. Use AI to create journal entries, reconcile bank statements, automate Excel and your ERP, file GST returns and prepare financial statements — and finish with a certificate.</p>
@@ -109,12 +109,12 @@
             <div class="course-card__body">
               <p class="course-card__label" data-i18n="card.label">AI for Accountants</p>
               <ul class="course-card__list">
-                <li data-i18n="card.l1">Live online classes</li>
-                <li data-i18n="card.l2">Recordings for 1 year</li>
+                <li data-i18n="card.l1">Recorded video lessons</li>
+                <li data-i18n="card.l2">Learn any time, for 1 year</li>
                 <li data-i18n="card.l3">Certificate of completion</li>
               </ul>
               <div class="course-card__price"><span class="price">₹1,499</span> <s>₹9,999</s></div>
-              <a href="#enroll" class="btn btn--dark course-card__btn" data-plan="Live batch" data-i18n="card.cta">Reserve my seat</a>
+              <a href="#enroll" class="btn btn--dark course-card__btn" data-plan="Recorded course" data-i18n="card.cta">Enroll now</a>
             </div>
           </div>
           <span class="sticker sticker--hero" aria-hidden="true">EN +<br /><span class="ml-font">മലയാളം</span></span>
@@ -191,7 +191,7 @@
           <p class="eyebrow eyebrow--yellow" data-i18n="cur.eyebrow">Course syllabus</p>
           <h2 id="cur-h" class="h2 h2--light" data-i18n="cur.title">7 modules. Built for real accounting work.</h2>
           <p class="lead lead--light" data-i18n="cur.lead">The <strong>Accounting with Artificial Intelligence &amp; Automation</strong> upskill program — from your first AI prompt to finished financial statements. Tap a module to see what it covers.</p>
-          <a href="#enroll" class="btn btn--yellow btn--lg curriculum__cta" data-i18n="cur.cta">Reserve your seat →</a>
+          <a href="#enroll" class="btn btn--yellow btn--lg curriculum__cta" data-i18n="cur.cta">Enroll now →</a>
         </div>
         <div class="modules">
           <details open><summary><span class="mod__wk"><span data-i18n="mod">Module</span> 1</span><span class="mod__title"><span data-i18n="m1.h">AI-Powered Accounting Fundamentals</span><small class="mod__count"><span>2</span> <span data-i18n="topics">topics</span></small></span></summary><ul class="mod__topics"><li data-i18n="m1.t1">Introduction to AI in Accounting</li><li data-i18n="m1.t2">Using AI tools for daily accounting tasks</li></ul></details>
@@ -233,11 +233,11 @@
         <div class="host__copy" data-reveal>
           <p class="eyebrow" data-i18n="host.eyebrow">Your mentor</p>
           <h2 id="host-h" class="h2" data-i18n="host.title">Learn from a practising accountant who uses AI every day.</h2>
-          <p class="lead" data-i18n="host.lead">Every lesson comes from real client work and is tested in a working practice before it's taught. Classes are in English and Malayalam, with doubt-clearing sessions every week.</p>
+          <p class="lead" data-i18n="host.lead">Every lesson comes from real client work and is tested in a working practice before it's recorded. Lessons are in English and Malayalam, so you can learn in the language you think in.</p>
           <ul class="checks checks--dark">
-            <li data-i18n="host.c1">Small batches so every question gets answered</li>
+            <li data-i18n="host.c1">Short, focused lessons you can replay any time</li>
             <li data-i18n="host.c2">Assignments reviewed personally</li>
-            <li data-i18n="host.c3">WhatsApp support group for every batch</li>
+            <li data-i18n="host.c3">Help on WhatsApp when you get stuck</li>
           </ul>
         </div>
       </div>
@@ -249,44 +249,24 @@
         <div class="section__head section__head--stack">
           <div>
             <p class="eyebrow" data-i18n="price.eyebrow">Pricing</p>
-            <h2 id="price-h" class="h2" data-i18n="price.title">Choose how you want to learn.</h2>
+            <h2 id="price-h" class="h2" data-i18n="price.title">One course. Everything included.</h2>
           </div>
         </div>
-        <div class="plans" data-reveal>
-          <article class="plan">
-            <h3 class="plan__name" data-i18n="p1.name">Self-paced</h3>
-            <p class="plan__price">₹4,999</p>
-            <ul class="plan__list">
-              <li data-i18n="p1.f1">Full recorded course</li>
-              <li data-i18n="p1.f2">Prompt playbooks &amp; templates</li>
-              <li data-i18n="p1.f3">Certificate of completion</li>
-              <li data-i18n="p1.f4">6 months access</li>
-            </ul>
-            <a href="#enroll" class="btn btn--outline plan__btn" data-plan="Self-paced" data-i18n="p1.cta">Choose self-paced</a>
-          </article>
+        <div class="plans plans--single" data-reveal>
           <article class="plan plan--featured">
-            <span class="plan__badge" data-i18n="p2.badge">Most popular</span>
-            <h3 class="plan__name" data-i18n="p2.name">Live batch</h3>
+            <span class="plan__badge" data-i18n="p.badge">Launch offer · 85% off</span>
+            <h3 class="plan__name" data-i18n="p.name">Recorded course</h3>
             <p class="plan__price">₹1,499 <s>₹9,999</s></p>
+            <p class="plan__sub" data-i18n="p.sub">Pay once · Start learning today</p>
             <ul class="plan__list">
-              <li data-i18n="p2.f1">Everything in Self-paced</li>
-              <li data-i18n="p2.f2">Live online classes</li>
-              <li data-i18n="p2.f3">Weekly doubt-clearing sessions</li>
-              <li data-i18n="p2.f4">WhatsApp support group</li>
-              <li data-i18n="p2.f5">1 year access</li>
+              <li data-i18n="p.f1">Full recorded course: 7 modules, 22 topics</li>
+              <li data-i18n="p.f2">Lessons in Malayalam &amp; English</li>
+              <li data-i18n="p.f3">Watch any time, at your own pace</li>
+              <li data-i18n="p.f4">Prompt playbooks &amp; templates</li>
+              <li data-i18n="p.f5">Certificate of completion</li>
+              <li data-i18n="p.f6">1 year access</li>
             </ul>
-            <a href="#enroll" class="btn btn--yellow plan__btn" data-plan="Live batch" data-i18n="p2.cta">Reserve my seat</a>
-          </article>
-          <article class="plan">
-            <h3 class="plan__name" data-i18n="p3.name">Mentorship</h3>
-            <p class="plan__price">₹19,999</p>
-            <ul class="plan__list">
-              <li data-i18n="p3.f1">Everything in Live batch</li>
-              <li data-i18n="p3.f2">4 one-on-one sessions</li>
-              <li data-i18n="p3.f3">Resume &amp; interview preparation</li>
-              <li data-i18n="p3.f4">Capstone project review</li>
-            </ul>
-            <a href="#enroll" class="btn btn--outline plan__btn" data-plan="Mentorship" data-i18n="p3.cta">Apply for mentorship</a>
+            <a href="#enroll" class="btn btn--yellow btn--lg plan__btn" data-plan="Recorded course"><span data-i18n="p.cta">Enroll now</span> <span aria-hidden="true">→</span></a>
           </article>
         </div>
         <p class="plans__note" data-i18n="price.note">All prices include GST. Ask us about EMI options.</p>
@@ -297,9 +277,9 @@
     <section class="section section--blue enroll" id="enroll" aria-labelledby="enroll-h">
       <div class="container enroll__grid">
         <div class="enroll__info">
-          <p class="eyebrow eyebrow--yellow" data-i18n="enroll.eyebrow">Next batch: <span data-set="batch">5 January</span></p>
-          <h2 id="enroll-h" class="h2 h2--light" data-i18n="enroll.title">Reserve your seat.</h2>
-          <p class="lead lead--light" data-i18n="enroll.lead">Fill in your details and our team will call you within 24 hours with batch dates, payment options and a free demo class.</p>
+          <p class="eyebrow eyebrow--yellow" data-i18n="enroll.eyebrow">Launch offer: ₹1,499 (was ₹9,999)</p>
+          <h2 id="enroll-h" class="h2 h2--light" data-i18n="enroll.title">Start learning today.</h2>
+          <p class="lead lead--light" data-i18n="enroll.lead">Fill in your details and our team will call you within 24 hours with the payment link and answer any questions. You get access to every recorded lesson as soon as you pay.</p>
           <ul class="contact-list">
             <li><span class="contact-list__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z"/></svg></span><a data-link="tel:phone" data-set="phone" href="#">+91 90000 00000</a></li>
             <li><span class="contact-list__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M17.5 14.4c-.3-.1-1.8-.9-2-1s-.5-.1-.7.1-.8 1-.9 1.2-.3.2-.6.1a8 8 0 0 1-4-3.5c-.3-.5.3-.5.9-1.6.1-.2 0-.4 0-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6a1.1 1.1 0 0 0-.8.4 3.4 3.4 0 0 0-1 2.5 5.9 5.9 0 0 0 1.2 3.1 13.4 13.4 0 0 0 5.2 4.6c1.9.8 2.7.9 3.6.7.6-.1 1.8-.7 2-1.4s.3-1.3.2-1.4l-.9-.6zM12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z"/></svg></span><a data-link="wa:whatsapp" href="#" target="_blank" rel="noopener" data-i18n="enroll.wa">Chat on WhatsApp</a></li>
@@ -317,7 +297,7 @@
             <label class="field"><span data-i18n="f.email">Email</span><input name="email" type="email" maxlength="120" autocomplete="email" /></label>
             <label class="field"><span data-i18n="f.city">City</span><input name="city" type="text" maxlength="80" autocomplete="address-level2" /></label>
           </div>
-          <div class="form__row">
+          <div class="form__row form__row--one">
             <label class="field"><span data-i18n="f.profile">I am a…</span>
               <select name="profile">
                 <option value="" data-i18n="f.choose">Choose one</option>
@@ -328,17 +308,10 @@
                 <option value="Other" data-i18n="f.p.other">Other</option>
               </select>
             </label>
-            <label class="field"><span data-i18n="f.plan">Plan</span>
-              <select name="plan">
-                <option value="Not sure yet" data-i18n="f.pl.unsure">Not sure yet</option>
-                <option value="Self-paced" data-i18n="p1.name">Self-paced</option>
-                <option value="Live batch" data-i18n="p2.name">Live batch</option>
-                <option value="Mentorship" data-i18n="p3.name">Mentorship</option>
-              </select>
-            </label>
           </div>
+          <input type="hidden" name="plan" value="Recorded course" />
           <fieldset class="field field--radios">
-            <legend data-i18n="f.lang">Preferred class language</legend>
+            <legend data-i18n="f.lang">Preferred language</legend>
             <label><input type="radio" name="language" value="Malayalam" checked /> <span>മലയാളം</span></label>
             <label><input type="radio" name="language" value="English" /> <span>English</span></label>
             <label><input type="radio" name="language" value="Both" /> <span data-i18n="f.both">Both</span></label>
@@ -347,7 +320,7 @@
           <!-- Spam trap: real people never see or fill this -->
           <label class="hp" aria-hidden="true">Company<input name="company" type="text" tabindex="-1" autocomplete="off" /></label>
           <label class="consent"><input type="checkbox" name="consent" required /> <span data-i18n="f.consent">I agree to be contacted about the course by phone, WhatsApp or email.</span></label>
-          <button class="btn btn--yellow btn--lg form__submit" type="submit"><span data-i18n="f.submit">Reserve my seat</span> <span aria-hidden="true">→</span></button>
+          <button class="btn btn--yellow btn--lg form__submit" type="submit"><span data-i18n="f.submit">Enroll now</span> <span aria-hidden="true">→</span></button>
           <p class="form__msg" data-form-msg role="status" aria-live="polite"></p>
         </form>
       </div>
@@ -367,11 +340,11 @@
           </details>
           <details>
             <summary data-i18n="faq.q2">Is the course in English or Malayalam?</summary>
-            <p data-i18n="faq.a2">Both. Classes are taught in Malayalam with accounting terms in English, and all notes and templates come in both languages.</p>
+            <p data-i18n="faq.a2">Both. Lessons are taught in Malayalam with accounting terms in English, and all notes and templates come in both languages.</p>
           </details>
           <details>
-            <summary data-i18n="faq.q3">What if I miss a live class?</summary>
-            <p data-i18n="faq.a3">Every class is recorded and available to you within 24 hours, so you can catch up any time.</p>
+            <summary data-i18n="faq.q3">How long can I watch the lessons?</summary>
+            <p data-i18n="faq.a3">You get 1 year of access. Watch the lessons any time, as often as you like, on your phone or laptop.</p>
           </details>
           <details>
             <summary data-i18n="faq.q4">Will I get a certificate?</summary>
@@ -391,7 +364,7 @@
         <img src="assets/logo-wordmark.webp" alt="" class="cta-band__logo" width="900" height="700" loading="lazy" />
         <div>
           <h2 id="cta-h" class="h2 h2--light" data-i18n="final.title">Your next promotion might be one prompt away.</h2>
-          <p class="lead lead--light" data-i18n="final.lead">Join the batch starting <span data-set="batch">5 January</span> and start working smarter from week one.</p>
+          <p class="lead lead--light" data-i18n="final.lead">Start today, learn at your own pace, and work smarter from your very first lesson.</p>
           <div class="hero__ctas">
             <a href="#enroll" class="btn btn--yellow btn--lg"><span data-i18n="cta.enroll">Enroll now</span> →</a>
           </div>
@@ -402,8 +375,8 @@
     <!-- SEO copy: always shown in both languages -->
     <section class="seo">
       <div class="container">
-        <p lang="en">The Ai Accounting's AI for Accountants course teaches commerce students, accountants, CAs and business owners in India to use artificial intelligence for journal entries, bank reconciliation, Excel automation, ERP automation with MCP servers, GST filing (GSTR-1, GSTR-3B) and financial statements. Live online classes in English and Malayalam with recordings, projects and a certificate.</p>
-        <p lang="ml">കൊമേഴ്സ് വിദ്യാർത്ഥികൾ, അക്കൗണ്ടന്റുമാർ, CA-മാർ, ബിസിനസ് ഉടമകൾ എന്നിവർക്കായുള്ള The Ai Accounting-ന്റെ AI for Accountants കോഴ്സ്. ജേണൽ എൻട്രികൾ, ബാങ്ക് റീകൺസിലിയേഷൻ, Excel ഓട്ടോമേഷൻ, MCP ഉപയോഗിച്ച് ERP ഓട്ടോമേഷൻ, GST ഫയലിംഗ് (GSTR-1, GSTR-3B), ഫിനാൻഷ്യൽ സ്റ്റേറ്റ്മെന്റുകൾ എന്നിവയിൽ AI ഉപയോഗിക്കാൻ പഠിക്കാം — മലയാളത്തിലും ഇംഗ്ലീഷിലും ലൈവ് ഓൺലൈൻ ക്ലാസുകൾ, റെക്കോർഡിംഗുകൾ, പ്രോജക്ടുകൾ, സർട്ടിഫിക്കറ്റ്.</p>
+        <p lang="en">The Ai Accounting's AI for Accountants course teaches commerce students, accountants, CAs and business owners in India to use artificial intelligence for journal entries, bank reconciliation, Excel automation, ERP automation with MCP servers, GST filing (GSTR-1, GSTR-3B) and financial statements. Recorded video lessons in English and Malayalam that you can watch any time, with projects and a certificate.</p>
+        <p lang="ml">കൊമേഴ്സ് വിദ്യാർത്ഥികൾ, അക്കൗണ്ടന്റുമാർ, CA-മാർ, ബിസിനസ് ഉടമകൾ എന്നിവർക്കായുള്ള The Ai Accounting-ന്റെ AI for Accountants കോഴ്സ്. ജേണൽ എൻട്രികൾ, ബാങ്ക് റീകൺസിലിയേഷൻ, Excel ഓട്ടോമേഷൻ, MCP ഉപയോഗിച്ച് ERP ഓട്ടോമേഷൻ, GST ഫയലിംഗ് (GSTR-1, GSTR-3B), ഫിനാൻഷ്യൽ സ്റ്റേറ്റ്മെന്റുകൾ എന്നിവയിൽ AI ഉപയോഗിക്കാൻ പഠിക്കാം — എപ്പോൾ വേണമെങ്കിലും കാണാവുന്ന മലയാളത്തിലും ഇംഗ്ലീഷിലുമുള്ള റെക്കോർഡഡ് വീഡിയോ ക്ലാസുകൾ, പ്രോജക്ടുകൾ, സർട്ടിഫിക്കറ്റ്.</p>
       </div>
     </section>
   </main>
@@ -444,7 +417,7 @@
   <script src="js/attribution.js?v=1" defer></script>
   <script src="js/config.js?v=13" defer></script>
   <script src="js/store.js?v=20" defer></script>
-  <script src="js/i18n.js?v=15" defer></script>
-  <script src="js/main.js?v=13" defer></script>
+  <script src="js/i18n.js?v=16" defer></script>
+  <script src="js/main.js?v=14" defer></script>
 </body>
 </html>

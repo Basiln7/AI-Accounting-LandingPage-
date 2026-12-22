@@ -99,7 +99,7 @@
 
   // Pricing / hero buttons pre-select the plan
   document.querySelectorAll('[data-plan]').forEach((a) => a.addEventListener('click', () => {
-    form.elements.plan.value = a.dataset.plan;
+    if (form.elements.plan) form.elements.plan.value = a.dataset.plan;
   }));
 
   const showMsg = (key, ok) => {

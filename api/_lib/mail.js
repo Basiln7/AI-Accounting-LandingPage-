@@ -276,7 +276,7 @@ export async function siteSettings() {
 /** A sample lead for the "preview" buttons in the admin panel. */
 export const SAMPLE_LEAD = {
   id: null, name: 'Anjali Menon', phone: '+91 98470 12345', phone_e164: '+919847012345', email: 'anjali@example.com',
-  city: 'Kochi', profile: 'Working accountant', plan: 'Live batch', language: 'Malayalam', source: 'Instagram ad',
+  city: 'Kochi', profile: 'Working accountant', plan: 'Recorded course', language: 'Malayalam', source: 'Instagram ad',
   message: 'Is the weekend batch available?', submission_count: 1
 };
 

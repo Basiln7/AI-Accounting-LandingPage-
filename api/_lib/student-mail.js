@@ -14,7 +14,7 @@ export const STUDENT_KEYS = {
 export const DEFAULT_STUDENT = { student_thanks: true, student_welcome: true };
 export const DEFAULT_REPLY_TIME = 'within 24 hours';
 
-const PLANS = new Set(['Self-paced', 'Live batch', 'Mentorship']);
+const PLANS = new Set(['Recorded course', 'Self-paced', 'Live batch', 'Mentorship']);   // older enquiries keep their plan
 const digits = (v) => String(v || '').replace(/\D/g, '');
 
 /** "anjali menon" → "Anjali". Anything that isn't a plain name (links, digits, symbols) → '' (we then say "Hello"). */
@@ -64,21 +64,20 @@ export function thanksMail(lead, site = {}, opts = {}) {
     preheader: `Thanks for your interest in AI for Accountants. Our team will contact you ${replyTime}.`,
     badge: 'Enquiry received',
     title: name ? `Thank you, ${name}!` : 'Thank you for your enquiry!',
-    intro: `We have received your enquiry for AI for Accountants${plan ? ' (' + plan + ')' : ''}. A member of our admissions team will get in touch with you ${replyTime} to answer your questions and help you choose the right batch.`,
+    intro: `We have received your enquiry for AI for Accountants${plan ? ' (' + plan + ')' : ''}. A member of our team will get in touch with you ${replyTime} to answer your questions and share the payment link.`,
     aside: wantsMalayalam(lead.language) ? 'നിങ്ങളുടെ അന്വേഷണം ഞങ്ങൾക്ക് ലഭിച്ചു. ഞങ്ങളുടെ ടീം ഉടൻ നിങ്ങളെ ബന്ധപ്പെടും. ക്ലാസുകൾ മലയാളത്തിലും ഇംഗ്ലീഷിലും ലഭ്യമാണ്.' : '',
     stepsTitle: 'What happens next',
     steps: [
       { title: `Expect ${callOrWa} from us`, text: `Our admissions team will reach you ${replyTime}${lead.phone ? ' on the number you gave us' : ''}.` },
-      { title: 'Get your questions answered', text: 'Fees, batch timings, the language of classes, EMI options: ask us anything.' },
-      { title: 'Reserve your seat', text: c.batch ? `The next batch starts ${c.batch}. Seats are limited, so we keep yours on hold while you decide.` : 'Seats in each batch are limited, so we keep yours on hold while you decide.' }
+      { title: 'Get your questions answered', text: 'Fees, EMI options, the course language, what you will learn: ask us anything.' },
+      { title: 'Start learning right away', text: 'As soon as you pay, you get access to every recorded lesson. Learn at your own pace, any time, for a full year.' }
     ],
     rowsTitle: 'Your enquiry',
     rows: [
       ['Course', 'AI for Accountants'],
-      ['Plan', plan || 'We will help you choose'],
-      ['Class language', ['Malayalam', 'English', 'Both'].includes(lead.language) ? (lead.language === 'Both' ? 'Malayalam and English' : lead.language) : ''],
-      ['Phone', maskPhone(lead.phone)],
-      ['Next batch', c.batch]
+      ['Plan', plan || 'Recorded course'],
+      ['Preferred language', ['Malayalam', 'English', 'Both'].includes(lead.language) ? (lead.language === 'Both' ? 'Malayalam and English' : lead.language) : ''],
+      ['Phone', maskPhone(lead.phone)]
     ],
     buttons: [
       c.wa ? { href: waLink(c.wa, `Hi, I just sent an enquiry for AI for Accountants${name ? '. My name is ' + name : ''}.`), label: 'Chat with us on WhatsApp', tone: 'yellow' } : null,
@@ -100,15 +99,15 @@ export function welcomeMail(lead, site = {}, opts = {}) {
   const plan = PLANS.has(lead.plan) ? lead.plan : '';
 
   const { html, text, attachments } = renderEmail({
-    preheader: 'Your seat is confirmed. Here is what happens before your first class.',
+    preheader: 'You are enrolled. Here is how to start learning.',
     badge: "You're enrolled",
     title: name ? `Welcome aboard, ${name}!` : 'Welcome aboard!',
-    intro: `Your seat in AI for Accountants${plan ? ' (' + plan + ')' : ''} is confirmed. We are glad to have you with us. Here is how to get ready for your first class.`,
-    aside: wantsMalayalam(lead.language) ? 'The Ai Accounting-ലേക്ക് സ്വാഗതം! നിങ്ങളുടെ സീറ്റ് ഉറപ്പായി. ക്ലാസ് വിവരങ്ങൾ ഞങ്ങൾ WhatsApp വഴി അയയ്ക്കും.' : '',
-    stepsTitle: 'Before your first class',
+    intro: `You are now enrolled in AI for Accountants${plan ? ' (' + plan + ')' : ''}. We are glad to have you with us. Your recorded lessons are ready whenever you are.`,
+    aside: wantsMalayalam(lead.language) ? 'The Ai Accounting-ലേക്ക് സ്വാഗതം! കോഴ്സ് കാണാനുള്ള ലോഗിൻ വിവരങ്ങൾ ഞങ്ങൾ WhatsApp-ലും ഇമെയിലിലും അയയ്ക്കും.' : '',
+    stepsTitle: 'Getting started',
     steps: [
-      { title: 'Watch for our WhatsApp message', text: 'We will add you to your batch group and share the class schedule and joining links there.' },
-      { title: c.batch ? `Mark your calendar: classes start ${c.batch}` : 'Mark your calendar', text: 'Join a few minutes early on the first day so we can help you set everything up.' },
+      { title: 'Watch for your access details', text: 'We will send the link and login for your recorded lessons on WhatsApp and by email.' },
+      { title: 'Learn at your own pace', text: 'Watch the lessons any time, as often as you like, for a full year. Try each one in Excel as you go.' },
       { title: 'Keep a laptop ready', text: 'A laptop or desktop with Excel and a free ChatGPT account is all you need. We will show you the rest.' },
       { title: c.wa || c.tel ? 'Save our number' : 'Stay in touch', text: c.phoneLabel ? `Save ${c.phoneLabel} so you never miss an update from us.` : 'Reply to this email any time you need help.' }
     ],
@@ -116,17 +115,17 @@ export function welcomeMail(lead, site = {}, opts = {}) {
     rows: [
       ['Course', 'AI for Accountants'],
       ['Plan', plan],
-      ['Class language', ['Malayalam', 'English', 'Both'].includes(lead.language) ? (lead.language === 'Both' ? 'Malayalam and English' : lead.language) : ''],
-      ['Batch starts', c.batch]
+      ['Preferred language', ['Malayalam', 'English', 'Both'].includes(lead.language) ? (lead.language === 'Both' ? 'Malayalam and English' : lead.language) : ''],
+      ['Access', '1 year']
     ],
     buttons: [
       c.wa ? { href: waLink(c.wa, `Hi, I just enrolled in AI for Accountants${name ? '. My name is ' + name : ''}.`), label: 'Message us on WhatsApp', tone: 'yellow' } : null,
       c.tel ? { href: 'tel:+' + c.tel, label: 'Call us', tone: 'white' } : null
     ].filter(Boolean),
-    note: 'Questions before the batch starts? Reply to this email or message us on WhatsApp. We are happy to help.',
-    signoff: 'See you in class,\nThe Ai Accounting Team',
+    note: 'Stuck on a lesson or have a question? Reply to this email or message us on WhatsApp. We are happy to help.',
+    signoff: 'Happy learning,\nThe Ai Accounting Team',
     siteUrl: opts.siteUrl,
     footer: 'You received this email because you enrolled in a course with The Ai Accounting.'
   });
-  return { subject: 'Welcome to The Ai Accounting – your seat is confirmed', html, text, attachments, replyTo: c.email };
+  return { subject: "Welcome to The Ai Accounting – you're enrolled", html, text, attachments, replyTo: c.email };
 }
