@@ -93,7 +93,8 @@
     email: {
       get: () => request('GET', 'email'),
       save: (d) => request('PUT', 'email', d),
-      test: (d) => request('POST', 'email?action=test', d)
+      test: (d) => request('POST', 'email?action=test', d),
+      logs: (o = {}) => request('GET', 'email?logs=1' + (o.status ? '&status=' + encodeURIComponent(o.status) : '') + (o.before ? '&before=' + encodeURIComponent(o.before) : ''))
     },
     // Prompt pages (/<slug>) and their ad videos (admin only)
     prompts: {

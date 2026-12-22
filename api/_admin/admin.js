@@ -576,11 +576,17 @@
   let smtpEventsBuilt = false;
   const setSmtpMsg = (text, kind) => { smtpMsg.textContent = text; smtpMsg.className = 'msg' + (kind ? ' msg--' + kind : ''); };
   const PORT_FOR = { ssl: 465, starttls: 587 };
+  // Tests work with emails switched off; say so, or the admin thinks real enquiries are emailed too
+  const offNote = (r) => (r.enabled === false ? ' Note: "Send emails" is OFF, so real enquiries get no email until you turn it on and Save.' : '');
 
   const smtpStatus = (s) => {
     const st = $('[data-smtp-status]');
     st.className = 'smtp__status';
-    if (!s.enabled) { st.textContent = 'Email notifications are off.'; return; }
+    if (!s.enabled) {
+      st.classList.add('bad');
+      st.textContent = s.host ? '⚠ Emails are OFF: enquiries get no email. Turn on "Send emails" (top right) and press Save.' : 'Email notifications are not set up yet.';
+      return;
+    }
     const lastOk = s.last_sent_at && (!s.last_error_at || new Date(s.last_sent_at) > new Date(s.last_error_at));
     if (s.last_error && !lastOk) { st.classList.add('bad'); st.textContent = '⚠ Last email failed ' + ago(s.last_error_at) + ': ' + s.last_error; }
     else if (s.last_sent_at) { st.classList.add('ok'); st.textContent = '✓ On — last email sent ' + ago(s.last_sent_at); }
@@ -643,7 +649,8 @@
       try {
         const r = await Store.email.save(readSmtp());
         fillSmtp(r.smtp);
-        setSmtpMsg(r.smtp.enabled ? 'Saved. Notifications are on.' : 'Saved. Notifications are off.', 'ok');
+        if (r.smtp.enabled) setSmtpMsg('✓ Saved. Emails are ON: every enquiry now gets them. See "View mail logs".', 'ok');
+        else setSmtpMsg('Saved, but emails are OFF: no enquiry gets an email. Turn on "Send emails" (top right) and save again.', 'error');
       } catch (err) { setSmtpMsg(err.message, 'error'); }
     });
   });
@@ -652,8 +659,9 @@
     setSmtpMsg('Connecting to the mail server…');
     try {
       const r = await Store.email.test(readSmtp());
-      setSmtpMsg('✓ Test email sent to ' + r.to + ' (' + (r.ms / 1000).toFixed(1) + ' s). Check the inbox, and the spam folder.', 'ok');
+      setSmtpMsg('✓ Test email sent to ' + r.to + ' (' + (r.ms / 1000).toFixed(1) + ' s). Check the inbox, and the spam folder.' + offNote(r), 'ok');
     } catch (err) { setSmtpMsg(err.message, 'error'); }
+    refreshOpenLogs();
   }));
 
   // Samples of the student's emails, sent to you (the first notification address, or your login email)
@@ -662,9 +670,75 @@
     setSmtpMsg('Sending a sample ' + what + ' email…');
     try {
       const r = await Store.email.test({ ...readSmtp(), kind: b.dataset.smtpSample });
-      setSmtpMsg('✓ Sample ' + what + ' email sent to ' + r.to + '. It uses a made-up student, Anjali.', 'ok');
+      const who = r.sample_from === 'latest' ? 'your latest enquiry (' + r.sample_name + ')' : 'a made-up student (there are no enquiries yet)';
+      setSmtpMsg('✓ Sample ' + what + ' email sent to ' + r.to + ', filled in with ' + who + '. Only you got it.' + offNote(r), 'ok');
     } catch (err) { setSmtpMsg(err.message, 'error'); }
+    refreshOpenLogs();
   })));
+
+  /* ---------- Mail logs (under the email settings) ---------- */
+  const mlBox = $('[data-maillog]');
+  const mlToggle = $('[data-maillog-toggle]');
+  const mlRows = $('[data-maillog-rows]');
+  const mlEmpty = $('[data-maillog-empty]');
+  const mlMore = $('[data-maillog-more]');
+  let mlFilter = '', mlLast = null, mlLoading = false;
+  const STATUS_TEXT = { sent: 'Sent', failed: 'Failed', skipped: 'Skipped' };
+
+  const mlRow = (l) => {
+    // One wrapper per cell: on phones each cell is a two-column grid (label | value)
+    const result = el('td', { 'data-label': 'Result' }, [el('div', {}, [
+      el('span', { class: 'mstat mstat--' + l.status, text: STATUS_TEXT[l.status] || l.status }),
+      l.status === 'sent' && l.ms != null ? el('span', { class: 'maillog__ms', text: (l.ms / 1000).toFixed(1) + ' s' }) : null,
+      l.error || l.reason ? el('div', { class: 'maillog__why', text: l.error || l.reason }) : null
+    ])]);
+    const to = l.to.length > 2 ? l.to.slice(0, 2).join(', ') + ' +' + (l.to.length - 2) : l.to.join(', ');
+    return el('tr', { class: 'maillog__row maillog__row--' + l.status }, [
+      el('td', { 'data-label': 'Time' }, [el('span', { class: 'maillog__time', text: fmtDate(l.at), title: l.at })]),
+      el('td', { 'data-label': 'Email' }, [el('div', {}, [el('span', { class: 'maillog__kind', text: l.kind_label }), l.by ? el('div', { class: 'maillog__by', text: 'by ' + l.by }) : null])]),
+      el('td', { 'data-label': 'To', class: 'maillog__to', text: to, title: l.to.join(', ') }),
+      el('td', { 'data-label': 'Subject', class: 'maillog__subject', text: l.subject }),
+      result
+    ]);
+  };
+
+  const loadMailLogs = async (more = false) => {
+    if (mlLoading) return;
+    mlLoading = true;
+    if (!more) { mlLast = null; mlEmpty.hidden = false; mlEmpty.textContent = 'Loading…'; }
+    try {
+      const r = await Store.email.logs({ status: mlFilter, before: more ? mlLast : '' });
+      const w = r.week || {};
+      $('[data-maillog-week]').textContent = `Last 7 days: ${w.sent || 0} sent · ${w.failed || 0} failed · ${w.skipped || 0} skipped`;
+      const rows = r.logs.map(mlRow);
+      if (more) mlRows.append(...rows); else mlRows.replaceChildren(...rows);
+      if (r.logs.length) mlLast = r.logs[r.logs.length - 1].at;
+      mlMore.hidden = !r.more;
+      const none = !mlRows.children.length;
+      mlEmpty.hidden = !none;
+      mlEmpty.textContent = none ? (mlFilter ? 'No ' + STATUS_TEXT[mlFilter].toLowerCase() + ' emails.' : 'No emails yet. Send a test email, or wait for the next enquiry.') : '';
+    } catch (err) {
+      mlEmpty.hidden = false;
+      mlEmpty.textContent = 'Could not load the mail logs: ' + err.message;
+    } finally { mlLoading = false; }
+  };
+
+  mlToggle.addEventListener('click', () => {
+    const open = mlBox.hidden;
+    mlBox.hidden = !open;
+    mlToggle.setAttribute('aria-expanded', String(open));
+    mlToggle.textContent = open ? '✕ Hide mail logs' : '☰ View mail logs';
+    if (open) { loadMailLogs(); mlBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+  });
+  $$('[data-maillog-filter]').forEach((b) => b.addEventListener('click', () => {
+    mlFilter = b.dataset.maillogFilter;
+    $$('[data-maillog-filter]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    loadMailLogs();
+  }));
+  $('[data-maillog-refresh]').addEventListener('click', () => loadMailLogs());
+  mlMore.addEventListener('click', () => loadMailLogs(true));
+  // After a test or sample, refresh an open log so the new entry shows up
+  const refreshOpenLogs = () => { if (!mlBox.hidden) loadMailLogs(); };
 
   /* ---------- Prompt pages (/<slug>) and the ad library (videos and images) ---------- */
   const P = Store.prompts, V = Store.videos;

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=DM+Sans:opsz,wght@9..40,400..800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="admin.css?v=14" />
+  <link rel="stylesheet" href="admin.css?v=15" />
 </head>
 <body>
 
@@ -210,8 +210,37 @@
         <div class="settings__actions">
           <button class="btn btn--yellow" type="submit">Save email settings</button>
           <button class="btn" type="button" data-smtp-test>✉ Send test email</button>
+          <button class="btn" type="button" data-maillog-toggle aria-expanded="false" aria-controls="maillog">☰ View mail logs</button>
           <p class="msg" data-smtp-msg role="status"></p>
         </div>
+        <section class="maillog" id="maillog" data-maillog hidden aria-label="Mail logs">
+          <div class="maillog__head">
+            <div>
+              <h3>Mail logs</h3>
+              <p class="muted maillog__week" data-maillog-week></p>
+            </div>
+            <div class="maillog__tools">
+              <div class="maillog__filters" role="group" aria-label="Show">
+                <button type="button" data-maillog-filter="" aria-pressed="true">All</button>
+                <button type="button" data-maillog-filter="sent" aria-pressed="false">Sent</button>
+                <button type="button" data-maillog-filter="failed" aria-pressed="false">Failed</button>
+                <button type="button" data-maillog-filter="skipped" aria-pressed="false">Skipped</button>
+              </div>
+              <button class="btn btn--sm" type="button" data-maillog-refresh>↻ Refresh</button>
+            </div>
+          </div>
+          <div class="table-wrap maillog__table">
+            <table class="table">
+              <thead><tr><th>Time</th><th>Email</th><th>To</th><th>Subject</th><th>Result</th></tr></thead>
+              <tbody data-maillog-rows></tbody>
+            </table>
+          </div>
+          <p class="muted maillog__empty" data-maillog-empty hidden></p>
+          <div class="maillog__foot">
+            <button class="btn btn--sm" type="button" data-maillog-more hidden>Load older</button>
+            <p class="muted maillog__note">Every email the site sends is listed here for 90 days. Only full admins can see it.</p>
+          </div>
+        </section>
       </form>
 
       <h2 class="section-title">Destinations</h2>
@@ -393,7 +422,7 @@
   <div class="toast" data-toast role="status" aria-live="polite"></div>
 
   <script src="../js/config.js?v=13"></script>
-  <script src="../js/store.js?v=19"></script>
-  <script src="admin.js?v=19"></script>
+  <script src="../js/store.js?v=20"></script>
+  <script src="admin.js?v=22"></script>
 </body>
 </html>

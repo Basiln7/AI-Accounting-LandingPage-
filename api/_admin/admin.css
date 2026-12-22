@@ -321,3 +321,40 @@ code { background: var(--paper); padding: 1px 6px; border-radius: 4px; }
 .kind-tag { display: inline-block; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; border: 1.5px solid var(--ink); border-radius: 999px; padding: 0 7px; margin-right: 6px; background: #dfe5ff; }
 .kind-tag--image { background: #ffe9a8; }
 .kind-tag--r2 { background: #f38020; color: #fff; }   /* Cloudflare orange */
+
+/* Mail logs (Integrations → Email notifications) */
+.maillog { margin-top: 18px; padding-top: 18px; border-top: 2px dashed rgba(11,11,11,.2); display: grid; gap: 12px; min-width: 0; }
+.maillog[hidden] { display: none; }
+.maillog__head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; }
+.maillog__head h3 { font-size: 18px; margin: 0; }
+.maillog__week { margin: 2px 0 0; font-size: 13.5px; }
+.maillog__tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.maillog__filters { display: inline-flex; border: var(--border); border-radius: 999px; overflow: hidden; background: var(--white); }
+.maillog__filters button { font: inherit; font-size: 13px; font-weight: 800; border: 0; background: transparent; padding: 6px 12px; cursor: pointer; }
+.maillog__filters button + button { border-left: 1.5px solid var(--ink); }
+.maillog__filters button[aria-pressed="true"] { background: var(--ink); color: var(--white); }
+.maillog__filters button:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+.maillog__table { max-height: 520px; overflow: auto; }
+.maillog__table .table th { position: sticky; top: 0; z-index: 1; }
+.maillog__time { white-space: nowrap; font-size: 13px; }
+.maillog__kind { font-weight: 800; white-space: nowrap; }
+.maillog__by, .maillog__ms { font-size: 12px; color: var(--muted); }
+.maillog__ms { margin-left: 6px; }
+.maillog__to { max-width: 220px; overflow-wrap: anywhere; font-size: 13.5px; }
+.maillog__subject { max-width: 320px; font-size: 13.5px; }
+.maillog__why { margin-top: 4px; font-size: 12.5px; max-width: 320px; }
+.maillog__row--failed .maillog__why { color: var(--red); font-weight: 600; }
+.maillog__row--skipped .maillog__why { color: var(--muted); }
+.maillog__empty { margin: 0; padding: 14px 0; text-align: center; }
+.maillog__foot { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.maillog__note { margin: 0; font-size: 12.5px; }
+.mstat { display: inline-block; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; border: 1.5px solid var(--ink); border-radius: 999px; padding: 1px 8px; }
+.mstat--sent { background: #c9f2d4; }
+.mstat--failed { background: #ffd0cc; }
+.mstat--skipped { background: #ece8dc; }
+@media (max-width: 760px) {
+  .maillog__table { max-height: none; overflow: visible; }
+  .maillog__table .table td[data-label="Time"] { order: -1; }
+  .maillog__to, .maillog__subject, .maillog__why { max-width: none; }
+  .maillog__tools { width: 100%; justify-content: space-between; }
+}

@@ -155,6 +155,7 @@ check('public settings show saved values', r.data?.phone === s.phone && r.data?.
   check('user cannot save settings (403)', (await call('PUT', 'settings', s)).status === 403);
   check('user cannot see integrations (403)', (await call('GET', 'integrations')).status === 403);
   check('user cannot see email settings (403)', (await call('GET', 'email')).status === 403);
+  check('user cannot see mail logs (403)', (await call('GET', 'email?logs=1')).status === 403);
   check('user cannot send test emails (403)', (await call('POST', 'email?action=test', { host: 'mail.example.test', port: 465, from_email: 'a@example.test' })).status === 403);
 
   r = await call('PUT', 'auth', { current_password: 'wrong-' + stamp, password: 'New-role-pass-' + stamp });
@@ -190,6 +191,7 @@ check('public settings show saved values', r.data?.phone === s.phone && r.data?.
   check('removed login cannot sign in', r.status === 401, r.status);
 }
 
+const mailLogRun = { from: null, leadIds: [] };   // mail log entries made by this run (removed at the end)
 // --- Email notifications (SMTP settings). Sending is tested only with TEST_SMTP_PORT set: a local fake
 // SMTP server on 127.0.0.1 that accepts the password "right-pass". Skipped if real settings are saved.
 {
@@ -228,6 +230,7 @@ check('public settings show saved values', r.data?.phone === s.phone && r.data?.
     let mailLeadsFrom = null;
     if (port && LOCAL) {
       const fake = { ...base, host: '127.0.0.1', port, security: 'none', user: 'notify@example.test' };
+      mailLogRun.from = new Date();
       r = await call('POST', 'email?action=test', { ...fake, password: 'wrong-pass', to: 'me@example.test' });
       check('test email with a wrong password explains the login error', r.status === 502 && /Login refused/.test(r.data?.error), r.status + ' ' + JSON.stringify(r.data));
       r = await call('POST', 'email?action=test', { ...fake, password: 'right-pass', to: 'me@example.test' });
@@ -264,6 +267,7 @@ check('public settings show saved values', r.data?.phone === s.phone && r.data?.
       check('welcome email is sent only once', (await findLead('API Test mail'))?.welcome_sent_at === firstWelcome);
       r = await call('POST', 'email?action=test', { ...fake, password: 'right-pass', to: 'me@example.test', kind: 'thanks' });
       check('sample thank-you email sent', r.status === 200, r.status + ' ' + JSON.stringify(r.data));
+      check('sample uses the latest real enquiry, not a made-up name', r.data?.sample_from === 'latest' && /^API Test mail/.test(r.data?.sample_name), JSON.stringify(r.data));
       r = await call('POST', 'email?action=test', { ...fake, password: 'right-pass', to: 'me@example.test', kind: 'welcome' });
       check('sample welcome email sent', r.status === 200, r.status + ' ' + JSON.stringify(r.data));
       r = await call('PUT', 'email', { ...fake, password: 'right-pass', enabled: true, student: { student_thanks: false, student_welcome: false }, reply_time: 'within 2 hours' });
@@ -272,10 +276,46 @@ check('public settings show saved values', r.data?.phone === s.phone && r.data?.
       await new Promise((res) => setTimeout(res, 1500));
       check('no thank-you when turned off', !(await findLead('API Test mail off'))?.thanks_sent_at);
       r = await call('PUT', 'email', { ...fake, password: 'wrong-pass', enabled: true });
-      r = await call('POST', 'leads', lead({ name: 'API Test mail fail', phone: '+91 90000 22' + String(Date.now()).slice(-3) }));
+      r = await call('POST', 'leads', lead({ name: 'API Test mail fail', phone: '+91 90000 22' + String(Date.now()).slice(-3), email: '' }));
       check('enquiry accepted even when the mail server refuses', r.status === 201, r.status);
       for (let i = 0; i < 20 && !(last && last.last_error); i++) { await new Promise((res) => setTimeout(res, 250)); last = (await call('GET', 'email')).data?.smtp; }
       check('failed notification shown in settings', /Login refused/.test(last?.last_error || ''), JSON.stringify(last));
+
+      // Emails switched off: the enquiry is still accepted, and the mail log says why nobody was emailed
+      { // the form allows 5 enquiries per 10 minutes from one address: forget the ones this test sent
+        const { db: fdb } = await import('../api/_lib/core.js');
+        await (await fdb()).collection('form_hits').deleteMany({ at: { $gte: mailLeadsFrom } });
+      }
+      r = await call('PUT', 'email', { ...fake, password: 'right-pass', enabled: false });
+      check('emails can be switched off', r.status === 200 && r.data.smtp.enabled === false);
+      r = await call('POST', 'leads', lead({ name: 'API Test mail switched off', phone: '+91 90000 55' + String(Date.now()).slice(-3), email: 'mailsw@example.test' }));
+      check('enquiry accepted with emails off', r.status === 201, r.status);
+      await new Promise((res) => setTimeout(res, 800));
+
+      // Mail log: every email above is listed, newest first
+      await new Promise((res) => setTimeout(res, 500));
+      r = await call('GET', 'email?logs=1');
+      const logs = (r.data?.logs || []).filter((l) => new Date(l.at) >= mailLogRun.from);
+      const has = (fn) => logs.some(fn);
+      check('mail logs load', r.status === 200 && Array.isArray(r.data.logs) && typeof r.data.week?.sent === 'number', r.status);
+      check('log: test email sent, with who sent it', has((l) => l.kind === 'test' && l.status === 'sent' && l.to.includes('me@example.test') && l.by === EMAIL.toLowerCase() && l.ms >= 0));
+      check('log: failed test explains why', has((l) => l.kind === 'test' && l.status === 'failed' && /Login refused/.test(l.error)));
+      check('log: team new-enquiry email sent', has((l) => l.kind === 'team_new_lead' && l.status === 'sent' && /API Test mail/.test(l.subject)));
+      check('log: student thank-you sent', has((l) => l.kind === 'student_thanks' && l.status === 'sent' && l.to[0] === 'mailtest@example.test' && l.lead_id));
+      check('log: second thank-you skipped with the reason', has((l) => l.kind === 'student_thanks' && l.status === 'skipped' && /24 hours/.test(l.reason)));
+      check('log: welcome sent once, then skipped', has((l) => l.kind === 'student_welcome' && l.status === 'sent') && has((l) => l.kind === 'student_welcome' && l.status === 'skipped' && /already/.test(l.reason)));
+      check('log: samples listed', has((l) => l.kind === 'sample_thanks') && has((l) => l.kind === 'sample_welcome'));
+      check('log: team email failure listed', has((l) => l.kind === 'team_new_lead' && l.status === 'failed' && /Login refused/.test(l.error)));
+      check('log: newest first', logs.every((l, i) => !i || logs[i - 1].at >= l.at));
+      check('log: enquiry with emails switched off says so', has((l) => l.kind === 'team_new_lead' && l.status === 'skipped' && /switched off/.test(l.reason) && /switched off/.test(l.subject)));
+      check('log: enquiry without an email address is listed for the student', has((l) => l.kind === 'student_thanks' && l.status === 'skipped' && /no email address/.test(l.reason)), JSON.stringify(logs.filter((l) => l.kind.startsWith('student')).map((l) => [l.status, l.to[0], l.reason])));
+      check('log: student emails turned off is listed', has((l) => l.kind === 'student_thanks' && l.status === 'skipped' && /Switched off/.test(l.reason)));
+      r = await call('GET', 'email?logs=1&status=failed');
+      check('log filter: only failed', r.status === 200 && r.data.logs.length > 0 && r.data.logs.every((l) => l.status === 'failed'), JSON.stringify(r.data?.logs?.map((l) => l.status)));
+      check('log filter: unknown status refused', (await call('GET', 'email?logs=1&status=nope')).status === 400);
+      check('log paging: before a time', (await call('GET', 'email?logs=1&before=' + encodeURIComponent(mailLogRun.from.toISOString()))).data?.logs?.every((l) => new Date(l.at) < mailLogRun.from));
+      check('log paging: bad date refused', (await call('GET', 'email?logs=1&before=yesterday-ish')).status === 400);
+      mailLogRun.leadIds = [...new Set(logs.map((l) => l.lead_id).filter(Boolean))];
     } else console.log('  SKIP sending tests (set TEST_SMTP_PORT to a local fake SMTP server)');
     // Leave it as it was: nothing saved, and the two enquiries above don't count toward the rate-limit check below
     const d = await import('../api/_lib/core.js').then((m) => m.db()).catch(() => null);
@@ -304,6 +344,14 @@ const ours = (r.data || []).filter((l) => l.name.startsWith('API Test'));
 for (const l of ours) await call('DELETE', 'leads?id=' + l.id);
 r = await call('DELETE', 'leads?id=' + mine?.id);
 check('deleted lead is gone (404 on second delete)', r.status === 404, r.status);
+if (mailLogRun.from && LOCAL) {
+  const { db: mdb } = await import('../api/_lib/core.js');
+  const { ObjectId: OID } = await import('mongodb');
+  const ml = (await mdb()).collection('mail_log');
+  const left = await ml.countDocuments({ lead_id: { $in: mailLogRun.leadIds.map((x) => new OID(x)) } });
+  check('deleting an enquiry removes its mail log entries', mailLogRun.leadIds.length > 0 && left === 0, mailLogRun.leadIds.length + ' leads, ' + left + ' left');
+  await ml.deleteMany({ at: { $gte: mailLogRun.from } });   // the test and sample emails
+}
 
 // --- Session tied to the admin record in MongoDB (only when the test can reach the DB)
 if (process.env.MONGODB_URI && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(BASE)) {

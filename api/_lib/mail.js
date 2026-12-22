@@ -18,7 +18,7 @@ export const NOTIFY_KEYS = {
   repeat_lead: 'Someone sends the enquiry form again',
   enrolled: 'An enquiry is marked Enrolled'
 };
-const DEFAULT_NOTIFY = { new_lead: true, repeat_lead: false, enrolled: true };
+const DEFAULT_NOTIFY = { new_lead: true, repeat_lead: true, enrolled: true };
 const MAX_RECIPIENTS = 10;
 const HOST_RE = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
 const IPV4_RE = /^(?:\d{1,3}\.){3}\d{1,3}$/;
@@ -143,17 +143,64 @@ async function record(ok, err) {
   await (await db()).collection('settings').updateOne({ _id: SMTP_ID }, { $set: set }).catch(() => {});
 }
 
-/** Sends one message with the given settings. Throws HttpError(502) with a readable reason. */
-export async function sendMail(s, { to, subject, text, html, replyTo, attachments }) {
+/* ---------------- Mail log (Integrations → Email notifications → View mail logs) ----------------
+   One entry per email: sent, failed (with the reason) or skipped (with why). Kept 90 days, admin-only. */
+export const MAIL_LOG = 'mail_log';
+const LOG_DAYS = 90;
+export const MAIL_KINDS = {
+  team_new_lead: 'Team: new enquiry',
+  team_repeat_lead: 'Team: enquiry again',
+  team_enrolled: 'Team: enrolled',
+  student_thanks: 'Student: thank-you',
+  student_welcome: 'Student: welcome',
+  test: 'Test email',
+  sample_thanks: 'Sample: thank-you',
+  sample_welcome: 'Sample: welcome'
+};
+let logIndexed = false;
+/** Never throws: a logging problem must not stop an email. */
+export async function logMail({ kind, to, subject, status, error, reason, ms, lead_id, by }) {
+  try {
+    const col = (await db()).collection(MAIL_LOG);
+    if (!logIndexed) {
+      logIndexed = true;
+      await col.createIndex({ at: 1 }, { expireAfterSeconds: LOG_DAYS * 86400, name: 'expire' }).catch(() => {});
+    }
+    await col.insertOne({
+      at: new Date(), kind: MAIL_KINDS[kind] ? kind : 'test',
+      to: (Array.isArray(to) ? to : [to]).filter(Boolean).map((x) => oneLine(x, 254)).slice(0, MAX_RECIPIENTS),
+      subject: oneLine(subject, 200), status,
+      ...(error ? { error: oneLine(error, 500) } : {}), ...(reason ? { reason: oneLine(reason, 200) } : {}),
+      ...(ms != null ? { ms } : {}), ...(lead_id && ObjectId.isValid(lead_id) ? { lead_id: new ObjectId(lead_id) } : {}),
+      ...(by ? { by: oneLine(by, 254) } : {})
+    });
+  } catch (e) { console.error('[mail] log:', e.message); }
+}
+
+export const mailLogToClient = (l) => ({
+  id: String(l._id), at: l.at instanceof Date ? l.at.toISOString() : l.at, kind: l.kind, kind_label: MAIL_KINDS[l.kind] || l.kind,
+  to: l.to || [], subject: l.subject || '', status: l.status, error: l.error || '', reason: l.reason || '',
+  ms: l.ms ?? null, lead_id: l.lead_id ? String(l.lead_id) : null, by: l.by || ''
+});
+
+/**
+ * Sends one message with the given settings. Throws HttpError(502) with a readable reason.
+ * `log` = { kind, lead_id, by } records the result in the mail log.
+ */
+export async function sendMail(s, { to, subject, text, html, replyTo, attachments }, log) {
   const t = transportFor(s);
+  const started = Date.now();
   try {
     await t.sendMail({
       from: { name: s.from_name || 'The Ai Accounting', address: s.from_email },
       to, subject: oneLine(subject, 200), text, html, attachments: attachments || [],
       ...(replyTo && EMAIL_RE.test(replyTo) ? { replyTo } : {})
     });
+    if (log) await logMail({ ...log, to, subject, status: 'sent', ms: Date.now() - started });
   } catch (e) {
-    throw new HttpError(502, explainSmtpError(e));
+    const msg = explainSmtpError(e);
+    if (log) await logMail({ ...log, to, subject, status: 'failed', error: msg, ms: Date.now() - started });
+    throw new HttpError(502, msg);
   } finally { t.close(); }
 }
 
@@ -243,33 +290,38 @@ export function studentMailFor(kind, lead, site, s) {
 
 async function emailStudent(kind, lead, s) {
   const to = normEmail(lead.email);
-  if (!to || !EMAIL_RE.test(to) || !lead.id || !ObjectId.isValid(lead.id)) return;
   const pick = studentMailFor(kind, lead, {}, s);
-  if (!pick || !{ ...DEFAULT_STUDENT, ...(s.student || {}) }[pick.key]) return;
+  if (!pick || !lead.id || !ObjectId.isValid(lead.id)) return;
+  const early = (reason) => logMail({ kind: pick.key, lead_id: lead.id, to, subject: pick.mail.subject, status: 'skipped', reason });
+  if (!to) return early('The enquiry has no email address (the email field is optional on the form).');
+  if (!EMAIL_RE.test(to)) return early('The email address in the enquiry is not valid.');
+  if (!{ ...DEFAULT_STUDENT, ...(s.student || {}) }[pick.key]) return early('Switched off under "Emails to the student".');
   const leads = (await db()).collection('leads');
   const _id = new ObjectId(lead.id);
   const now = new Date();
   const field = pick.key === 'student_thanks' ? 'thanks_sent_at' : 'welcome_sent_at';
+  const log = { kind: pick.key, lead_id: lead.id };
+  const skip = (reason) => logMail({ ...log, to, subject: pick.mail.subject, status: 'skipped', reason });
 
   let claim;
   if (field === 'thanks_sent_at') {
     const dayAgo = new Date(now - STUDENT_GAP_MS);
     // Same address already thanked today (maybe under another phone number)? Or too many this hour? Skip.
-    if (await leads.countDocuments({ email: to, thanks_sent_at: { $gt: dayAgo } }, { limit: 1 })) return;
+    if (await leads.countDocuments({ email: to, thanks_sent_at: { $gt: dayAgo } }, { limit: 1 })) return skip('This address already got a thank-you in the last 24 hours.');
     if (await leads.countDocuments({ thanks_sent_at: { $gt: new Date(now - 3600000) } }) >= STUDENT_PER_HOUR) {
       console.warn('[mail] thank-you emails paused: hourly limit reached');
-      return;
+      return skip(`Paused: ${STUDENT_PER_HOUR} thank-you emails already sent in the last hour (limit against misuse).`);
     }
     // Claim it first, so two requests at once can't both send
     claim = await leads.updateOne({ _id, $or: [{ thanks_sent_at: { $exists: false } }, { thanks_sent_at: { $lt: dayAgo } }] }, { $set: { thanks_sent_at: now } });
   } else {
     claim = await leads.updateOne({ _id, welcome_sent_at: { $exists: false } }, { $set: { welcome_sent_at: now } });   // welcome: once, ever
   }
-  if (!claim.modifiedCount) return;
+  if (!claim.modifiedCount) return skip(field === 'welcome_sent_at' ? 'The welcome email was already sent to this student.' : 'Already sent.');
 
   const { mail } = studentMailFor(kind, lead, await siteSettings(), s);
   try {
-    await sendMail(s, { to, ...mail });
+    await sendMail(s, { to, ...mail }, log);
     await record(true);
   } catch (e) {
     await leads.updateOne({ _id }, { $unset: { [field]: '' } }).catch(() => {});   // let a later event try again
@@ -286,13 +338,21 @@ async function emailStudent(kind, lead, s) {
 export function notifyLead(kind, lead) {
   const work = (async () => {
     const s = await smtpDoc();
-    if (!s || !s.enabled || !s.host || !s.from_email) return;
-    const team = (s.notify_to || []).length && { ...DEFAULT_NOTIFY, ...(s.notify || {}) }[kind]
-      ? sendMail(s, { to: s.notify_to, ...leadMail(kind, lead, s.site_url) }).then(() => record(true), (e) => {
+    const teamMail = leadMail(kind, lead, s && s.site_url);
+    const skipTeam = (reason) => logMail({ kind: 'team_' + kind, lead_id: lead.id, to: (s && s.notify_to) || [], subject: teamMail.subject, status: 'skipped', reason });
+    // Nothing set up at all: stay quiet. Saved but not sending: say why in the mail log, so no enquiry goes unexplained.
+    if (!s) return;
+    if (!s.enabled) return skipTeam('"Send emails" is switched off in Integrations → Email notifications: nobody was emailed.');
+    if (!s.host || !s.from_email) return skipTeam('The mail server or "From" email is missing: nobody was emailed.');
+    let team = null;
+    if (!(s.notify_to || []).length) team = skipTeam('No team address under "Send notifications to".');
+    else if (!{ ...DEFAULT_NOTIFY, ...(s.notify || {}) }[kind]) team = skipTeam('Switched off under "Email me when".');
+    else {
+      team = sendMail(s, { to: s.notify_to, ...teamMail }, { kind: 'team_' + kind, lead_id: lead.id }).then(() => record(true), (e) => {
         console.error('[mail] notification failed:', e.message);
         return record(false, e.message);
-      })
-      : null;
+      });
+    }
     await Promise.all([team, emailStudent(kind, lead, s).catch((e) => console.error('[mail] student:', e.message))]);
   })().catch((e) => console.error('[mail]', e.message));
   try { waitUntil(work); } catch { /* outside Vercel the promise simply runs on */ }

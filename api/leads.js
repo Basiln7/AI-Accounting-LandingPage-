@@ -9,7 +9,7 @@
 import { handler, send, readJson, db, requireAdmin, cleanLead, cleanPatch, toObjectId, query, ipHash, phoneKey, HttpError } from './_lib/core.js';
 import { emit, leadPayload, kickDue } from './_lib/events.js';
 import { cleanAttribution, sourceLabel } from './_lib/attribution.js';
-import { notifyLead } from './_lib/mail.js';
+import { notifyLead, MAIL_LOG } from './_lib/mail.js';
 
 const PER_IP_LIMIT = 5;          // enquiries…
 const WINDOW_MS = 10 * 60 * 1000; // …per 10 minutes from one IP
@@ -153,6 +153,7 @@ export default handler({
     const _id = toObjectId(query(req).get('id'));
     const gone = await (await db()).collection('leads').findOneAndDelete({ _id });
     if (!gone) throw new HttpError(404, 'Enquiry not found.');
+    await (await db()).collection(MAIL_LOG).deleteMany({ lead_id: _id }).catch(() => {});   // their emails in the mail log go too
     // Only identifiers: enough for a CRM to find and erase its copy.
     await emit('lead.deleted', { lead: { id: String(gone._id), email: gone.email || '', phone: gone.phone || '', phone_e164: leadPayload(gone).phone_e164 }, changed_by: admin.email });
     send(res, 200, { ok: true });
