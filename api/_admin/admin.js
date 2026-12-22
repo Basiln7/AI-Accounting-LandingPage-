@@ -106,7 +106,8 @@
   /* ---------- Tabs ---------- */
   $$('[data-tab]').forEach((tab) => tab.addEventListener('click', () => {
     selectTab(tab.dataset.tab);
-    if (tab.dataset.tab === 'integrations') { loadIntegrations(); loadKeys(); loadSmtp(); }
+    if (tab.dataset.tab === 'settings') loadSmtp();
+    if (tab.dataset.tab === 'integrations') { loadIntegrations(); loadKeys(); }
     if (tab.dataset.tab === 'prompts') loadPrompts();
     if (tab.dataset.tab === 'admins') loadAdmins();
   }));

@@ -363,3 +363,6 @@ code { background: var(--paper); padding: 1px 6px; border-radius: 4px; }
 .int-intro--in { margin-top: 36px; }
 .int-intro code { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; background: #f1efe8; padding: 1px 5px; border-radius: 6px; }
 .key-hint { font-size: 13px; margin-top: -4px; }
+
+/* Site settings: contact details, then email (SMTP) */
+#panel-settings .settings { margin-bottom: 26px; }   /* keeps its own 860px width; the email card below is full width */

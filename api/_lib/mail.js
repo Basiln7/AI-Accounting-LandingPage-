@@ -143,7 +143,7 @@ async function record(ok, err) {
   await (await db()).collection('settings').updateOne({ _id: SMTP_ID }, { $set: set }).catch(() => {});
 }
 
-/* ---------------- Mail log (Integrations → Email notifications → View mail logs) ----------------
+/* ---------------- Mail log (Site settings → Email notifications → View mail logs) ----------------
    One entry per email: sent, failed (with the reason) or skipped (with why). Kept 90 days, admin-only. */
 export const MAIL_LOG = 'mail_log';
 const LOG_DAYS = 90;
@@ -245,7 +245,7 @@ export function leadMail(kind, lead, siteUrl) {
     ].filter(Boolean),
     note: content.note,
     siteUrl,
-    footer: 'You get this because your address is in Admin → Integrations → Email notifications.'
+    footer: 'You get this because your address is in Admin → Site settings → Email notifications.'
   });
   return { subject: content.subject, text, html, attachments, replyTo: lead.email };
 }
@@ -259,7 +259,7 @@ export function testMail(s, sentBy, siteUrl) {
     rows: [['Mail server', `${s.host}:${s.port}`], ['Security', { ssl: 'SSL/TLS', starttls: 'STARTTLS', none: 'None' }[s.security]], ['From', `${s.from_name || 'The Ai Accounting'} <${s.from_email}>`], ['Sent by', sentBy]],
     note: 'Not in the inbox? Check the spam folder, and make sure your domain has SPF and DKIM records.',
     siteUrl,
-    footer: 'Sent from Admin → Integrations → Email notifications.'
+    footer: 'Sent from Admin → Site settings → Email notifications.'
   });
   return { subject: 'Test email from The Ai Accounting', text, html, attachments };
 }
@@ -333,7 +333,7 @@ async function emailStudent(kind, lead, s) {
 /**
  * Emails the team about an enquiry, and the student their thank-you or welcome email, after the
  * response is sent. Never throws: a mail problem
- * must not break the enquiry form. The result (or the error) is shown in Integrations.
+ * must not break the enquiry form. The result (or the error) is shown in Site settings → View mail logs.
  */
 export function notifyLead(kind, lead) {
   const work = (async () => {
@@ -342,7 +342,7 @@ export function notifyLead(kind, lead) {
     const skipTeam = (reason) => logMail({ kind: 'team_' + kind, lead_id: lead.id, to: (s && s.notify_to) || [], subject: teamMail.subject, status: 'skipped', reason });
     // Nothing set up at all: stay quiet. Saved but not sending: say why in the mail log, so no enquiry goes unexplained.
     if (!s) return;
-    if (!s.enabled) return skipTeam('"Send emails" is switched off in Integrations → Email notifications: nobody was emailed.');
+    if (!s.enabled) return skipTeam('"Send emails" is switched off in Site settings → Email notifications: nobody was emailed.');
     if (!s.host || !s.from_email) return skipTeam('The mail server or "From" email is missing: nobody was emailed.');
     let team = null;
     if (!(s.notify_to || []).length) team = skipTeam('No team address under "Send notifications to".');

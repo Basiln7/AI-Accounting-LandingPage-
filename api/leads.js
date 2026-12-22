@@ -5,7 +5,7 @@
 //   DELETE ?id=...  admin   — delete an enquiry
 // Each change also emits an integration event (lead.created, lead.updated,
 // student.enrolled, lead.deleted) that is sent to the configured webhooks, and an email
-// notification when SMTP is set up (Integrations → Email notifications).
+// notification when SMTP is set up (Site settings → Email notifications).
 import { handler, send, readJson, db, requireAdmin, cleanLead, cleanPatch, toObjectId, query, ipHash, phoneKey, HttpError } from './_lib/core.js';
 import { emit, leadPayload, kickDue } from './_lib/events.js';
 import { cleanAttribution, sourceLabel } from './_lib/attribution.js';
@@ -99,7 +99,7 @@ export default handler({
     if (r.created) {
       const payload = leadPayload(r.after);
       await emit('lead.created', { lead: payload });
-      notifyLead('new_lead', payload);   // email the team (Integrations → Email notifications)
+      notifyLead('new_lead', payload);   // email the team (Site settings → Email notifications)
     } else {
       const changes = {
         resubmitted: { count: r.after.submission_count, channel: attribution.last_touch.channel },

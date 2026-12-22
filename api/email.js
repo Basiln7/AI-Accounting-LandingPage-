@@ -1,4 +1,4 @@
-// /api/email — admin only. SMTP settings for email notifications (Integrations tab).
+// /api/email — admin only. SMTP settings for email notifications (Site settings tab).
 //   GET                    the settings (the password is never returned: has_password only)
 //   GET ?logs=1[&status=sent|failed|skipped][&before=<ISO time>]   the mail log, newest first, 50 at a time
 //   PUT                    save them. A blank password keeps the saved one; { clear_password: true } removes it.
