@@ -741,7 +741,7 @@
       nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!saveName.hidden) doRename(); } });
       return el('div', { class: 'video-card' }, [preview, el('div', { class: 'video-card__body' }, [
         el('div', { class: 'video-card__rename' }, [nameIn, saveName]),
-        el('span', { class: 'video-card__file' }, [el('span', { class: 'kind-tag kind-tag--' + v.kind, text: v.kind === 'image' ? 'Image' : 'Video' }), document.createTextNode('File: ' + v.file_name)]),
+        el('span', { class: 'video-card__file' }, [el('span', { class: 'kind-tag kind-tag--' + v.kind, text: v.kind === 'image' ? 'Image' : 'Video' }), v.storage === 'r2' ? el('span', { class: 'kind-tag kind-tag--r2', text: '☁ R2', title: 'Stored in Cloudflare R2' }) : null, document.createTextNode('File: ' + v.file_name)].filter(Boolean)),
         el('span', { class: 'video-card__meta', text: mb(v.size) + ' · ' + (v.used_by.length ? 'used on /' + v.used_by.join(', /') : 'not used yet') }),
         el('div', { class: 'video-card__actions' }, [del])
       ])]);

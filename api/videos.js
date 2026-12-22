@@ -5,13 +5,16 @@
 //   PATCH ?id=…  { label }        rename: the admin's own name for the ad (e.g. "Ad 1"); "" = use the file name
 //   DELETE ?id=…                 delete an ad that no page uses
 // Files are streamed to UPLOAD_DIR (never held in memory) under a random id; the type is checked from the
-// file's first bytes, not its name.
+// file's first bytes, not its name. Ads are stored ONLY in Cloudflare R2 (api/_lib/storage.js): the upload is
+// briefly buffered in UPLOAD_DIR while it is checked, sent to the bucket, then removed from this server's disk.
+// Without working R2 settings an upload is refused rather than kept on the server.
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { handler, send, readJson, requireAdmin, toObjectId, query, HttpError, ObjectId } from './_lib/core.js';
 import { promptsDb, uploadDir, videoFile, maxVideoBytes, maxImageBytes, sniffVideo, sniffImage, VIDEO_TYPES, IMAGE_TYPES, forgetPrompt } from './_lib/prompts.js';
 import { videoToClient } from './prompts.js';
+import { r2Config, r2Problem, r2Put, r2Delete, mediaKey } from './_lib/storage.js';
 
 const cleanName = (n) => String(n || 'video').replace(/[^\p{L}\p{N} ._()-]+/gu, '_').trim().slice(0, 120) || 'video';
 // The admin's own name for a video: plain text (letters in any language, digits, spaces, simple punctuation)
@@ -62,6 +65,12 @@ export default handler({
       : `The video is larger than ${Math.round(max / 1048576)} MB. Compress it (e.g. 720p) and try again.`;
     const length = Number(req.headers['content-length']);
     if (length > max) throw new HttpError(413, tooBig);
+    // Checked before the file is received: no point making the admin wait for a 200 MB upload that can't be stored
+    if (!r2Config().enabled) {
+      req.resume();
+      throw new HttpError(503, 'Cloud storage (Cloudflare R2) is not set up, so ads cannot be uploaded. ' +
+        (r2Problem() || 'Add R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET to the server\'s .env file and restart it.'));
+    }
 
     const dir = uploadDir();
     await fsp.mkdir(dir, { recursive: true, mode: 0o700 });
@@ -75,9 +84,15 @@ export default handler({
       const kind = isImage ? sniffImage(got.head) : sniffVideo(got.head);
       if (kind.error) throw new HttpError(415, kind.error);
       const doc = { _id, ext: kind.ext, mime: kind.type, size: got.size, original_name: cleanName(query(req).get('name')), label: cleanLabel(query(req).get('label')), created_at: new Date() };
-      await fsp.rename(tmp, videoFile(doc));
+      doc.storage = 'r2';
+      doc.key = mediaKey(doc);
+      try { await r2Put(doc.key, tmp, doc.mime, doc.size); } catch (e) {
+        console.error('[videos] R2 upload failed:', e.message);
+        throw new HttpError(502, 'Could not save the file to cloud storage (R2), so it was not added. ' + e.message);
+      }
+      await fsp.rm(tmp, { force: true });
       await (await promptsDb()).collection('videos').insertOne(doc);
-      console.log(`[videos] uploaded ${isImage ? 'image' : 'video'} ${doc.label || doc.original_name} (${(doc.size / 1048576).toFixed(1)} MB)`);
+      console.log(`[videos] uploaded ${isImage ? 'image' : 'video'} ${doc.label || doc.original_name} (${(doc.size / 1048576).toFixed(1)} MB) to R2`);
       send(res, 201, { video: videoToClient(doc) });
     } catch (e) {
       await fsp.rm(tmp, { force: true }).catch(() => {});
@@ -103,9 +118,16 @@ export default handler({
     const d = await promptsDb();
     const users = await d.collection('prompts').find({ video_id: _id }, { projection: { slug: 1 } }).toArray();
     if (users.length) throw new HttpError(409, 'This ad is used by: /' + users.map((u) => u.slug).join(', /') + '. Choose another ad (or "No ad") on those pages first.');
-    const v = await d.collection('videos').findOneAndDelete({ _id });
+    const v = await d.collection('videos').findOne({ _id });
     if (!v) throw new HttpError(404, 'Video not found.');
-    await fsp.rm(videoFile(v), { force: true });
+    if (v.storage === 'r2') {
+      // Delete the file first: if R2 is unreachable the ad stays listed, so it can be deleted again later
+      try { await r2Delete(v.key || mediaKey(v)); } catch (e) {
+        console.error('[videos] R2 delete failed:', e.message);
+        throw new HttpError(502, 'Could not delete the file from cloud storage (R2). Try again in a minute. ' + e.message);
+      }
+    } else await fsp.rm(videoFile(v), { force: true });
+    await d.collection('videos').deleteOne({ _id });
     forgetPrompt();
     send(res, 200, { deleted: true });
   }

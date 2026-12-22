@@ -12,13 +12,15 @@
     "test:integrations": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/integration-test.mjs",
     "webhook:receiver": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/webhook-receiver.mjs",
     "migrate:leads": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/migrate-leads.mjs",
-    "test:prompts": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/prompt-test.mjs"
+    "test:prompts": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/prompt-test.mjs",
+    "media:to-r2": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/media-to-r2.mjs"
   },
   "engines": {
     "node": ">=20.19"
   },
   "dependencies": {
     "@vercel/functions": "^4.0.1",
+    "aws4fetch": "^1.0.20",
     "mongodb": "^7.10.0",
     "nodemailer": "^10.6.10"
   }

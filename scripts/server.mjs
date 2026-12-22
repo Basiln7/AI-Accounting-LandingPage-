@@ -16,6 +16,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { adminPathProblem, db, config } from '../api/_lib/core.js';
+import { r2Config, r2Problem, r2SelfTest } from '../api/_lib/storage.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PROD = process.env.NODE_ENV === 'production';
@@ -205,6 +206,12 @@ server.listen(PORT, HOST, () => {
   console.log(`Database: ${process.env.MONGODB_URI.replace(/\/\/[^@]*@/, '//***@')} / ${config().dbName || process.env.MONGODB_DB || 'aiaccounting'}`);
   // Connect early so a wrong MONGODB_URI shows up at start, not on the first visitor
   db().then(() => console.log('Database connected.')).catch((e) => console.error('Database connection FAILED: ' + e.message + dbHint(e)));
+  // Ad media storage: check R2 once at start (writes, reads back and deletes a tiny test file)
+  if (r2Problem()) console.warn('Warning: ' + r2Problem());
+  else if (r2Config().enabled) {
+    r2SelfTest().then(() => console.log(`Ad media storage: Cloudflare R2 (bucket "${r2Config().bucket}") — connected.`))
+      .catch((e) => console.error('Ad media storage: Cloudflare R2 check FAILED — ' + e.message));
+  } else console.warn('Warning: Cloudflare R2 is not set up (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET): ad uploads are refused until it is.');
   if (DISPATCH_MINUTES > 0) {
     dispatchTimer = setInterval(dispatchDue, DISPATCH_MINUTES * 60_000);
     dispatchTimer.unref();
