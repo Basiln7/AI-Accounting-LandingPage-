@@ -106,7 +106,7 @@
   /* ---------- Tabs ---------- */
   $$('[data-tab]').forEach((tab) => tab.addEventListener('click', () => {
     selectTab(tab.dataset.tab);
-    if (tab.dataset.tab === 'integrations') { loadIntegrations(); loadSmtp(); }
+    if (tab.dataset.tab === 'integrations') { loadIntegrations(); loadKeys(); loadSmtp(); }
     if (tab.dataset.tab === 'prompts') loadPrompts();
     if (tab.dataset.tab === 'admins') loadAdmins();
   }));
@@ -527,7 +527,12 @@
 
   /* One-time secret */
   const secretDialog = $('[data-secret-dialog]');
-  const showSecret = (secret) => {
+  const secretText = $('[data-secret-text]');
+  const secretTextDefault = [...secretText.childNodes].map((n) => n.cloneNode(true));
+  // Webhook signing secret by default; an API key passes its own title and text
+  const showSecret = (secret, { title = 'Copy the signing secret', text = null } = {}) => {
+    $('[data-secret-title]').textContent = title;
+    secretText.replaceChildren(...(text || secretTextDefault.map((n) => n.cloneNode(true))));
     $('[data-secret-value]').textContent = secret;
     $('[data-secret-copy]').textContent = 'Copy';
     secretDialog.showModal();
@@ -569,6 +574,100 @@
     try { const r = await Int.retry(); toast(r.queued ? `Retried ${r.queued}: ${r.delivered} delivered` : 'No failed deliveries'); } catch (err) { toast(err.message, true); }
     loadIntegrations();
   }));
+
+  /* ---------- API keys: other software updating enquiries (api/inbound.js) ---------- */
+  const Keys = Store.apiKeys;
+  let keyData = { keys: [], log: [], destinations: [] };
+  const IN_RESULT = {
+    applied: ['Applied', 'delivered'], no_change: ['No change needed', 'pending'], stale: ['Skipped: older than the last change', 'pending'],
+    processing: ['Processing…', 'pending'], unauthorized: ['Wrong or missing key', 'failed'], lead_not_found: ['Enquiry not found', 'failed']
+  };
+  const loadKeys = async () => {
+    try { keyData = await Keys.list(); renderKeys(); }
+    catch (err) { toast('Could not load API keys: ' + err.message, true); }
+  };
+  const keyCard = (k) => {
+    const toggle = el('input', { type: 'checkbox', 'aria-label': 'Turn the key ' + k.name + ' on or off' });
+    toggle.checked = k.enabled;
+    toggle.addEventListener('change', async () => {
+      try { await Keys.update(k.id, { enabled: toggle.checked }); toast(k.name + (toggle.checked ? ' key turned on' : ' key turned off — its requests are refused')); loadKeys(); }
+      catch (err) { toggle.checked = !toggle.checked; toast(err.message, true); }
+    });
+    const del = el('button', { class: 'btn btn--danger btn--sm', type: 'button', text: 'Delete' });
+    del.addEventListener('click', () => busy(del, async () => {
+      if (!confirm(`Delete the API key "${k.name}"? Anything still using it is refused from now on.`)) return;
+      try { await Keys.remove(k.id); toast('API key deleted'); loadKeys(); } catch (err) { toast(err.message, true); }
+    }));
+    return el('article', { class: 'dest' + (k.enabled ? '' : ' is-off') }, [
+      el('div', { class: 'dest__head' }, [
+        el('span', { class: 'dest__name', text: k.name }),
+        el('label', { class: 'switch' }, [toggle, el('span', { text: k.enabled ? 'On' : 'Off' })])
+      ]),
+      el('span', { class: 'dest__url', text: k.hint }),
+      el('div', { class: 'chips' }, [el('span', { class: 'chip', text: 'Change status & add notes', title: (k.scopes || []).join(', ') })]),
+      el('span', { class: 'dest__health' + (k.last_used_at ? ' ok' : ''), text: k.last_used_at ? `✓ Last used ${ago(k.last_used_at)} · ${k.use_count} request${k.use_count === 1 ? '' : 's'}` : 'Not used yet' }),
+      k.destination ? el('span', { class: 'dest__health', text: 'Its changes are not sent back to: ' + k.destination }) : null,
+      el('span', { class: 'dest__health', text: `Created ${fmtDate(k.created_at)}${k.created_by ? ' by ' + k.created_by : ''}` }),
+      el('div', { class: 'dest__actions' }, [del])
+    ]);
+  };
+  const inLogRow = (x) => {
+    const [label, tone] = IN_RESULT[x.result] || (x.http_status >= 400 ? ['Refused', 'failed'] : [x.result || '—', 'pending']);
+    const asked = [x.status && 'Status → ' + (STATUS_LABEL[x.status] || x.status), x.note && 'Note: ' + x.note].filter(Boolean).join(' · ');
+    const tr = el('tr', {}, [
+      el('td', { class: 'nowrap', text: fmtDate(x.at) }),
+      el('td', { text: x.key || '(no valid key)' }),
+      el('td', {}, [el('div', {}, [el('span', { text: x.lead_name || '—' }), x.matched_by ? el('span', { class: 'result__why', text: 'found by ' + x.matched_by.replace('_', ' ') }) : null])]),
+      el('td', { text: asked || '—' }),
+      el('td', {}, [el('div', {}, [
+        el('span', { class: 'result result--' + tone, text: label }),
+        x.error && !IN_RESULT[x.result] ? el('span', { class: 'result__why', text: x.error }) : null,
+        el('span', { class: 'result__why', text: `HTTP ${x.http_status}${x.ms != null ? ' · ' + x.ms + ' ms' : ''}` })
+      ])])
+    ]);
+    ['Time', 'From', 'Enquiry', 'Asked for', 'Result'].forEach((l, i) => tr.children[i].setAttribute('data-label', l));
+    return tr;
+  };
+  const renderKeys = () => {
+    $('[data-keys]').replaceChildren(...keyData.keys.map(keyCard));
+    $('[data-keys-empty]').hidden = keyData.keys.length > 0;
+    $('[data-inlog]').replaceChildren(...keyData.log.map(inLogRow));
+    $('[data-inlog-empty]').hidden = keyData.log.length > 0;
+  };
+  const keyDialog = $('[data-key-dialog]');
+  const keyForm = $('[data-key-form]');
+  $('[data-key-add]').addEventListener('click', async () => {
+    await loadKeys();
+    keyForm.reset();
+    $('[data-key-msg]').textContent = '';
+    $('[data-key-dest]').replaceChildren(el('option', { value: '', text: '— none —' }), ...keyData.destinations.map((x) => el('option', { value: x.id, text: x.name })));
+    keyDialog.showModal();
+    keyForm.elements.name.focus();
+  });
+  keyForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = keyForm.elements.name.value.trim();
+    const msg = $('[data-key-msg]');
+    if (!name) { msg.textContent = 'Give the key a name, e.g. "Sales CRM".'; return; }
+    busy($('[data-key-save]'), async () => {
+      try {
+        const r = await Keys.create({ name, destination_id: keyForm.elements.destination_id.value });
+        keyDialog.close();
+        showSecret(r.key, {
+          title: 'Copy the API key for ' + r.api_key.name,
+          text: [
+            document.createTextNode('Give this key to the developer of ' + r.api_key.name + '. Their server sends it with every request as '),
+            el('code', { text: 'Authorization: Bearer aia_…' }),
+            document.createTextNode('. Keep it on the server, never in a web page or app. '),
+            el('strong', { text: 'It is shown only once.' }),
+            document.createTextNode(' If it is lost or leaked, delete the key and make a new one.')
+          ]
+        });
+        loadKeys();
+      } catch (err) { msg.textContent = err.message; }
+    });
+  });
+  $('[data-inlog-refresh]').addEventListener('click', (e) => busy(e.currentTarget, async () => { await loadKeys(); toast('Refreshed'); }));
 
   /* ---------- Email notifications (SMTP) ---------- */
   const smtpForm = $('[data-smtp]');

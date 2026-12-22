@@ -358,3 +358,8 @@ code { background: var(--paper); padding: 1px 6px; border-radius: 4px; }
   .maillog__to, .maillog__subject, .maillog__why { max-width: none; }
   .maillog__tools { width: 100%; justify-content: space-between; }
 }
+
+/* API keys (other software updating enquiries) */
+.int-intro--in { margin-top: 36px; }
+.int-intro code { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; background: #f1efe8; padding: 1px 5px; border-radius: 6px; }
+.key-hint { font-size: 13px; margin-top: -4px; }

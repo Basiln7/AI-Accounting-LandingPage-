@@ -89,6 +89,13 @@
       retry: (id) => request('POST', 'integrations?action=retry' + (id ? '&id=' + encodeURIComponent(id) : '')),
       run: () => request('POST', 'integrations?action=run')
     },
+    // API keys that let other software update enquiries, and what it sent (admin only)
+    apiKeys: {
+      list: () => request('GET', 'api-keys'),
+      create: (d) => request('POST', 'api-keys', d),
+      update: (id, patch) => request('PATCH', 'api-keys?id=' + encodeURIComponent(id), patch),
+      remove: (id) => request('DELETE', 'api-keys?id=' + encodeURIComponent(id))
+    },
     // SMTP settings for email notifications (admin only)
     email: {
       get: () => request('GET', 'email'),

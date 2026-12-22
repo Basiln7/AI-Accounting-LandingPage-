@@ -1,7 +1,7 @@
 // /api/leads
 //   POST            public  — enquiry form submission (one lead per phone number: repeats are merged)
 //   GET             admin   — list enquiries (newest first)
-//   PATCH  ?id=...  admin   — update status / notes
+//   PATCH  ?id=...  admin   — update status / notes (other software: POST /api/inbound with an API key)
 //   DELETE ?id=...  admin   — delete an enquiry
 // Each change also emits an integration event (lead.created, lead.updated,
 // student.enrolled, lead.deleted) that is sent to the configured webhooks, and an email
@@ -10,6 +10,7 @@ import { handler, send, readJson, db, requireAdmin, cleanLead, cleanPatch, toObj
 import { emit, leadPayload, kickDue } from './_lib/events.js';
 import { cleanAttribution, sourceLabel } from './_lib/attribution.js';
 import { notifyLead, MAIL_LOG } from './_lib/mail.js';
+import { updateLead } from './_lib/lead-update.js';
 
 const PER_IP_LIMIT = 5;          // enquiries…
 const WINDOW_MS = 10 * 60 * 1000; // …per 10 minutes from one IP
@@ -70,7 +71,7 @@ async function saveEnquiry(leads, lead, attribution, now) {
     if (!before.attribution || !before.attribution.first_touch) extra['attribution.first_touch'] = attribution.first_touch;
     if (weak && !(before.attribution && before.attribution.last_touch)) Object.assign(extra, { source: sourceLabel(last), channel: last.channel, 'attribution.last_touch': last });
     // Someone marked "not interested" who comes back is a new opportunity again
-    if (before.status === 'not_interested') extra.status = 'new';
+    if (before.status === 'not_interested') Object.assign(extra, { status: 'new', status_changed_at: now });
     if (Object.keys(extra).length) await leads.updateOne({ _id: before._id }, { $set: extra });
     const after = await leads.findOne({ _id: before._id });
     return { created: false, before, after };
@@ -128,23 +129,8 @@ export default handler({
     const admin = await requireAdmin(req);
     const _id = toObjectId(query(req).get('id'));
     const patch = cleanPatch(await readJson(req));
-    const before = await (await db()).collection('leads').findOneAndUpdate(
-      { _id }, { $set: { ...patch, updated_at: new Date() } }, { returnDocument: 'before' });
-    if (!before) throw new HttpError(404, 'Enquiry not found.');
-
-    const after = { ...before, ...patch, updated_at: new Date() };
-    const changes = {};
-    if (patch.status !== undefined && patch.status !== before.status) changes.status = { from: before.status, to: patch.status };
-    if (patch.notes !== undefined && patch.notes !== (before.notes || '')) changes.notes = true;
-    if (Object.keys(changes).length) {
-      const lead = leadPayload(after);
-      await emit('lead.updated', { lead, changes, changed_by: admin.email });
-      // Marking someone Enrolled is the signal for the LMS to create their account.
-      if (changes.status && changes.status.to === 'enrolled') {
-        await emit('student.enrolled', { lead, plan: lead.plan, enrolled_via: 'admin', changed_by: admin.email });
-        notifyLead('enrolled', lead);
-      }
-    }
+    // Same code path as other software changing a lead (api/inbound.js): events, LMS, emails
+    await updateLead(_id, patch, { label: admin.email, via: 'admin' });
     send(res, 200, { ok: true });
   },
 

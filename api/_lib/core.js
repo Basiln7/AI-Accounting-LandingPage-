@@ -61,7 +61,13 @@ export async function db() {
       database.collection('deliveries').createIndex({ created_at: 1 }, { expireAfterSeconds: 90 * 86400 }),
       database.collection('deliveries').createIndex({ status: 1, next_at: 1 }),
       database.collection('deliveries').createIndex({ destination_id: 1, created_at: -1 }),
-      database.collection('deliveries').createIndex({ event_id: 1 })
+      database.collection('deliveries').createIndex({ event_id: 1 }),
+      // Inbound API (other software changing enquiries): keys, request log (90 days), rate-limit counters
+      database.collection('api_keys').createIndex({ key_id: 1 }, { unique: true }),
+      database.collection('inbound_log').createIndex({ at: 1 }, { expireAfterSeconds: 90 * 86400 }),
+      database.collection('inbound_log').createIndex({ key_id: 1, idem: 1 }, { unique: true, partialFilterExpression: { idem: { $type: 'string' } } }),
+      database.collection('api_hits').createIndex({ at: 1 }, { expireAfterSeconds: 3600 }),
+      database.collection('api_hits').createIndex({ key: 1, at: -1 })
     ]).catch((e) => { indexesPromise = null; throw e; });
   }
   await indexesPromise;

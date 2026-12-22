@@ -1,0 +1,67 @@
+// One way to change an enquiry's status or notes, used by the admin panel (PATCH /api/leads) and by
+// other software through an API key (POST /api/inbound). Both get the same side effects:
+//   lead.updated event → webhooks, and on Enrolled: student.enrolled event (LMS) + emails.
+import { db, HttpError } from './core.js';
+import { emit, leadPayload } from './events.js';
+import { notifyLead } from './mail.js';
+
+export const NOTES_MAX = 2000;
+
+/**
+ * @param {ObjectId} _id
+ * @param {{status?: string, notes?: string}} patch   notes replaces the notes
+ * @param {object} actor  { label, via: 'admin'|'api', key_id?, key_name?, skipDestinationId? }
+ * @param {object} opts   { appendNote?: string, occurredAt?: Date }
+ *   appendNote  adds a line to the notes instead of replacing them
+ *   occurredAt  when the change happened in the other system: an older change than the last
+ *               status change here is skipped (out-of-order delivery), and reported as stale
+ * @returns {{ lead: object, changes: object, stale: boolean }}
+ */
+export async function updateLead(_id, patch, actor, { appendNote = '', occurredAt = null } = {}) {
+  const col = (await db()).collection('leads');
+  // Compare-and-set: the write only succeeds if status and notes are still what we read,
+  // so two changes at the same moment (admin + CRM) never overwrite each other's notes.
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const before = await col.findOne({ _id }, { projection: { ip_hash: 0 } });
+    if (!before) throw new HttpError(404, 'Enquiry not found.');
+    const now = new Date();
+    const set = {};
+    const changes = {};
+    let stale = false;
+
+    const current = before.status || 'new';
+    if (patch.status !== undefined && patch.status !== current) {
+      const lastChange = before.status_changed_at || null;
+      if (occurredAt && lastChange && occurredAt < lastChange) stale = true;
+      else {
+        set.status = patch.status;
+        set.status_changed_at = now;
+        changes.status = { from: current, to: patch.status };
+      }
+    }
+    let notes = patch.notes !== undefined ? patch.notes : before.notes || '';
+    if (appendNote && !stale) notes = (notes ? notes + '\n' : '') + appendNote;
+    if (notes.length > NOTES_MAX) notes = '…' + notes.slice(notes.length - NOTES_MAX + 1);   // keep the newest lines
+    if (notes !== (before.notes || '')) { set.notes = notes; changes.notes = true; }
+
+    if (!Object.keys(set).length) return { lead: leadPayload(before), changes, stale };
+
+    set.updated_at = now;
+    const r = await col.updateOne(
+      { _id, status: before.status ?? null, notes: before.notes ?? null },
+      { $set: set });
+    if (r.matchedCount === 0) continue;   // changed in between: read again and redo
+
+    const lead = leadPayload({ ...before, ...set });
+    const api = actor.via === 'api' ? { changed_via: { type: 'api', key_id: actor.key_id, key_name: actor.key_name } } : {};
+    const opts = { skipDestinationId: actor.skipDestinationId || null };
+    await emit('lead.updated', { lead, changes, changed_by: actor.label, ...api }, opts);
+    // Marking someone Enrolled is the signal for the LMS to create their account.
+    if (changes.status && changes.status.to === 'enrolled') {
+      await emit('student.enrolled', { lead, plan: lead.plan, enrolled_via: actor.via, changed_by: actor.label, ...api }, opts);
+      notifyLead('enrolled', lead);   // team email + the student's welcome email (sent once)
+    }
+    return { lead, changes, stale };
+  }
+  throw new HttpError(409, 'The enquiry is being changed by someone else right now. Try again.');
+}

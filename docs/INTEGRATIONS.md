@@ -169,6 +169,26 @@ Send `lead.created` to an automation tool and post to WhatsApp, Slack, Telegram 
 
 The retry schedule in `vercel.json` is daily (`0 3 * * *`), the most frequent Vercel Hobby allows. Due retries are also sent whenever someone opens the website or the admin panel (at most once a minute), whenever a new event is sent, and by the admin buttons, so on a site with visitors a retry goes out within minutes of its due time. On a very quiet site, a retry can wait until the next visit or until 3 am. On Vercel Pro, use `*/5 * * * *`. Alternatively, a free external cron service (e.g. cron-job.org) can call `GET https://<site>/api/dispatch` every 5 minutes with the header `Authorization: Bearer <CRON_SECRET>`.
 
+## The other direction: other software updating enquiries
+
+Built. Your CRM, payment system or automation tool can change an enquiry's status and add notes with
+`POST /api/inbound` and an API key from **Admin → Integrations → API keys**. It has the same effect as a
+click in the admin panel: `lead.updated`, and on Enrolled `student.enrolled` (LMS) plus the emails. The
+change is not sent back to the destination linked to the key, so the two systems never loop.
+
+| Decision | Why |
+|---|---|
+| **One key per tool, shown once, stored as a SHA-256 hash** (`aia_<id>_<secret>`) | A database leak doesn't leak working keys. The `aia_` prefix makes a key in code or logs easy to spot. One tool can be turned off without touching the others. |
+| **Smallest possible permission** (`leads:update`) | A leaked key can change a status, but can't download, list or delete your enquiries. |
+| **Idempotency-Key** ([IETF draft](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/)) | A retried request is answered from the first result: no second welcome email, no duplicate note. |
+| **`occurred_at` / stale check** | A late or out-of-order call never undoes a newer change. |
+| **Compare-and-set on status and notes** | The admin and the CRM changing the same enquiry at the same moment never overwrite each other. |
+| **Same code path as the admin panel** (`api/_lib/lead-update.js`) | Webhooks, LMS and emails behave identically, whoever changed the status. |
+| **Server-to-server only, rate-limited, every request logged** | Browser calls (Origin header) are refused, wrong keys are slowed down per address, and **Incoming updates** shows every request for 90 days. |
+
+Full reference for the CRM developers: [CRM-RECEIVER.md → section 8](CRM-RECEIVER.md#8-updating-enquiries-from-the-crm-the-other-direction).
+Tests: `npm run test:inbound` (39 checks against a local server).
+
 ## Building on it later
 
 The parts below aren't built yet. The event layer is designed so each one plugs in without changing the existing integrations.
@@ -177,7 +197,6 @@ The parts below aren't built yet. The event layer is designed so each one plugs 
 |---|---|
 | **Online payment** (e.g. Razorpay) | A new `/api/payments` endpoint verifies the payment provider's webhook, marks the lead Enrolled and emits `payment.succeeded` plus the existing `student.enrolled` (with `enrolled_via: "payment"`). The LMS recipe keeps working unchanged. |
 | **Student sign-up on the website** | Emit `student.signed_up`. Someone who signs up but doesn't pay is still a `lead.created` for the CRM. Keep logins in **one** place: prefer the LMS's own login, or single sign-on, over a second password store on the website. |
-| **Two-way sync** (CRM updates the website) | Add an inbound endpoint with per-tool API keys, so the CRM can, for example, mark someone Enrolled. |
 | **Built-in connectors** | Destinations already have a `type` (`webhook` today). A `hubspot` or `zoho` type can be added in `api/_lib/events.js` with its own sender, reusing the same outbox, retries and delivery log. |
 | **More events** | Add the name and description to `EVENT_TYPES` in `api/_lib/events.js` and call `emit()` where it happens. It then appears automatically as a checkbox in the admin panel. |
 

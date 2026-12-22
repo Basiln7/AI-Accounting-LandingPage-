@@ -203,12 +203,14 @@ export async function assertSafeUrl(raw) {
  * Records an event and queues a delivery for every enabled destination subscribed to it.
  * Never throws: the business action (saving the enquiry) has already succeeded.
  */
-export async function emit(type, data, { destinationId } = {}) {
+/** skipDestinationId: don't send this change back to the tool that made it (no ping-pong). */
+export async function emit(type, data, { destinationId, skipDestinationId } = {}) {
   try {
     const d = await db();
     const event = { _id: 'evt_' + crypto.randomBytes(12).toString('hex'), type, version: EVENT_VERSION, data, created_at: new Date() };
     await d.collection('events').insertOne(event);
-    const filter = destinationId ? { _id: destinationId } : { enabled: true, events: type };
+    const filter = destinationId ? { _id: destinationId }
+      : { enabled: true, events: type, ...(skipDestinationId ? { _id: { $ne: skipDestinationId } } : {}) };
     const dests = await d.collection('destinations').find(filter, { projection: { _id: 1 } }).toArray();
     if (!dests.length) return { event, deliveryIds: [] };
     const now = new Date();
