@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=DM+Sans:opsz,wght@9..40,400..800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="admin.css?v=19" />
+  <link rel="stylesheet" href="admin.css?v=21" />
 </head>
 <body>
 
@@ -38,8 +38,8 @@
         <button role="tab" aria-selected="true" aria-controls="panel-leads" id="tab-leads" data-tab="leads">Enquiries <span class="badge" data-new-count>0</span></button>
         <button role="tab" aria-selected="false" aria-controls="panel-settings" id="tab-settings" data-tab="settings" data-admin-only>Site settings</button>
         <button role="tab" aria-selected="false" aria-controls="panel-prompts" id="tab-prompts" data-tab="prompts">Prompts</button>
-        <button role="tab" aria-selected="false" aria-controls="panel-integrations" id="tab-integrations" data-tab="integrations" data-admin-only>Integrations</button>
         <button role="tab" aria-selected="false" aria-controls="panel-admins" id="tab-admins" data-tab="admins" data-admin-only>Team</button>
+        <button role="tab" aria-selected="false" aria-controls="panel-integrations" id="tab-integrations" data-tab="integrations" data-admin-only>Integrations</button>
       </nav>
       <div class="topbar__user">
         <span data-user></span> <span class="role-pill" data-user-role></span>
@@ -232,20 +232,36 @@
 
     <!-- INTEGRATIONS -->
     <section class="panel" id="panel-integrations" role="tabpanel" aria-labelledby="tab-integrations" data-panel="integrations" hidden>
-      <div class="card int-intro">
+      <div class="card int-intro int-intro--two">
         <div>
-          <h2>Connect your LMS, CRM and other tools</h2>
-          <p class="muted">When something happens on the website, a signed message (a webhook) is sent to every destination below. Use it to create the student's account in your LMS when you mark them <strong>Enrolled</strong>, or to add every enquiry to your CRM as a lead. Any app works, directly or through n8n, Make, Zapier or Pabbly. Failed sends are retried automatically for about two days.</p>
+          <h2>Connect your CRM, LMS and other tools</h2>
+          <p class="muted">Data goes both ways. New enquiries and enrolments go <strong>to</strong> your apps, and they can send changes back, such as "this student paid". For your own apps, the receiving side gives a <strong>webhook URL and a connection code</strong>, and its admin approves before anything is sent.</p>
         </div>
-        <button class="btn btn--yellow" type="button" data-int-add>+ Add destination</button>
+        <div class="connect-ways">
+          <div class="connect-way">
+            <h3>Send data to an app</h3>
+            <p class="muted">Paste the app's <strong>webhook URL</strong>, and its <strong>connection code</strong> if it gave you one, then pick what to send. Works with your CRM or LMS, and with Zapier, Make, n8n and Pabbly.</p>
+            <button class="btn btn--yellow" type="button" data-int-add>+ Send data to an app</button>
+          </div>
+          <div class="connect-way">
+            <h3>Receive data from an app</h3>
+            <p class="muted">You get a <strong>webhook URL and a connection code</strong> to paste into the other app. When it asks to connect, you see what it will send and press <strong>Approve</strong> or <strong>Reject</strong>.</p>
+            <button class="btn" type="button" data-link-add>+ Receive data from an app</button>
+          </div>
+        </div>
       </div>
 
-      <h2 class="section-title">Destinations</h2>
+      <div data-requests-wrap hidden>
+        <h2 class="section-title">Waiting for your approval</h2>
+        <div class="dests" data-requests></div>
+      </div>
+
+      <h2 class="section-title">Sending to</h2>
       <div class="dests" data-dests></div>
-      <p class="empty empty--card" data-dests-empty hidden>No destinations yet. Add the webhook URL from your LMS, CRM or automation tool to start sending data.</p>
+      <p class="empty empty--card" data-dests-empty hidden>Nothing yet. Use "Send data to an app" with the webhook URL from your CRM, LMS or automation tool.</p>
 
       <div class="toolbar toolbar--log">
-        <h2 class="section-title">Delivery log</h2>
+        <h2 class="section-title">Sent to apps</h2>
         <span class="spacer"></span>
         <button class="btn btn--sm" type="button" data-int-refresh>↻ Refresh</button>
         <button class="btn btn--sm" type="button" data-int-run title="Send everything that is waiting for its next retry">Send waiting now</button>
@@ -260,9 +276,13 @@
       </div>
       <p class="count">The last 100 deliveries are shown. History is kept for 90 days.</p>
 
+      <h2 class="section-title">Receiving from</h2>
+      <div class="dests" data-links></div>
+      <p class="empty empty--card" data-links-empty hidden>Nothing yet. Use "Receive data from an app" to let your sales CRM mark students as paid or contacted.</p>
+
       <div class="card int-intro int-intro--in">
         <div>
-          <h2>Let other software update enquiries (API keys)</h2>
+          <h2>API keys: for software that can't connect with a code</h2>
           <p class="muted">The other direction: your sales CRM, payment system or automation tool tells this website that a student <strong>paid</strong> or was <strong>contacted</strong>. It's the same as changing the status here: on <strong>Enrolled</strong>, the LMS gets <code>student.enrolled</code> and the student gets the welcome email. A key can only change status and add notes; it can't read, list or delete enquiries. The guide for the developers is in <code>docs/CRM-RECEIVER.md</code>.</p>
         </div>
         <button class="btn btn--yellow" type="button" data-key-add>+ New API key</button>
@@ -271,7 +291,7 @@
       <p class="empty empty--card" data-keys-empty hidden>No API keys yet. Create one for each piece of software that should update enquiries, e.g. "Sales CRM".</p>
 
       <div class="toolbar toolbar--log">
-        <h2 class="section-title">Incoming updates</h2>
+        <h2 class="section-title">Received from apps</h2>
         <span class="spacer"></span>
         <button class="btn btn--sm" type="button" data-inlog-refresh>↻ Refresh</button>
       </div>
@@ -280,7 +300,7 @@
           <thead><tr><th>Time</th><th>From</th><th>Enquiry</th><th>Asked for</th><th>Result</th></tr></thead>
           <tbody data-inlog></tbody>
         </table>
-        <p class="empty" data-inlog-empty hidden>Nothing received yet. Updates appear here when your CRM or another tool calls the API.</p>
+        <p class="empty" data-inlog-empty hidden>Nothing received yet. Changes appear here when a connected app or an API key sends them.</p>
       </div>
       <p class="count">The last 100 requests are shown. History is kept for 90 days.</p>
     </section>
@@ -349,15 +369,27 @@
   <dialog class="dialog" data-dest-dialog aria-labelledby="dest-title">
     <form method="dialog" class="dialog__close-form"><button class="dialog__x" aria-label="Close">×</button></form>
     <form data-dest-form novalidate>
-      <h2 id="dest-title" data-dest-title>Add destination</h2>
-      <p class="muted">Paste the webhook URL that your LMS, CRM or automation tool gives you.</p>
-      <label class="field"><span>Name</span><input name="name" maxlength="80" required placeholder="e.g. Zoho CRM, Moodle LMS, n8n" /></label>
+      <h2 id="dest-title" data-dest-title>Send data to an app</h2>
+      <p class="muted" data-dest-intro>Paste what the other app gave you. Your own apps give a webhook URL <strong>and</strong> a connection code; tools like Zapier give only a URL.</p>
       <label class="field"><span>Webhook URL</span><input name="url" type="url" maxlength="500" required placeholder="https://…" /></label>
+      <label class="field" data-dest-code-field><span>Connection code <small>(if the app gave you one)</small></span><input name="code" maxlength="60" autocomplete="off" spellcheck="false" placeholder="aial_…" /></label>
+      <details class="advanced" data-dest-help>
+        <summary>Where do I find these?</summary>
+        <ul class="howto">
+          <li><strong>Your own app (CRM, LMS, another site like this one):</strong> in that app, open <em>Integrations → Receive data from an app</em>. It shows a webhook URL and a connection code. After you save here, its admin approves the request, and sending starts.</li>
+          <li><strong>Zapier:</strong> new Zap → trigger <em>Webhooks by Zapier</em> → <em>Catch Hook</em> → copy the URL.</li>
+          <li><strong>Make:</strong> new scenario → <em>Webhooks</em> → <em>Custom webhook</em> → Add → copy the address.</li>
+          <li><strong>n8n:</strong> add a <em>Webhook</em> node, method POST → copy the <em>Production URL</em>.</li>
+          <li><strong>Pabbly Connect:</strong> trigger <em>Webhook by Pabbly</em> → copy the URL.</li>
+        </ul>
+        <p class="muted">The URL must start with <code>https://</code>. Without a code you get a signing secret to give to whoever sets up the other side.</p>
+      </details>
+      <label class="field"><span>Name <small data-dest-name-hint>(optional with a code: the app tells us its name)</small></span><input name="name" maxlength="80" placeholder="e.g. Sales CRM, Moodle LMS, n8n" /></label>
       <fieldset class="events-pick">
         <legend>Send these events</legend>
         <div data-dest-events></div>
       </fieldset>
-      <label class="check"><input type="checkbox" name="enabled" checked /> <span>Turned on</span></label>
+      <label class="check" data-dest-enabled><input type="checkbox" name="enabled" checked /> <span>Turned on</span></label>
       <p class="msg msg--error" data-dest-msg role="alert"></p>
       <div class="dialog__actions">
         <span class="spacer"></span>
@@ -395,6 +427,31 @@
         <button class="btn btn--yellow" type="submit">Save</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Receive data from an app: new connection -->
+  <dialog class="dialog" data-link-dialog aria-labelledby="link-title">
+    <form method="dialog" class="dialog__close-form"><button class="dialog__x" aria-label="Close">×</button></form>
+    <form data-link-form novalidate>
+      <h2 id="link-title">Receive data from an app</h2>
+      <p class="muted">You'll get a webhook URL and a connection code. Paste both into the other app's <strong>"Send data to an app"</strong> box. When it asks to connect, it appears here for you to approve.</p>
+      <label class="field"><span>Which app? <small>(for you; the app also tells us its own name)</small></span><input name="name" maxlength="60" required placeholder="e.g. Sales CRM" /></label>
+      <p class="muted key-hint" data-link-accepts></p>
+      <p class="msg msg--error" data-link-msg role="alert"></p>
+      <div class="dialog__actions"><span class="spacer"></span><button class="btn btn--yellow" type="submit" data-link-save>Get URL and code</button></div>
+    </form>
+  </dialog>
+
+  <!-- Webhook URL + connection code (code shown once) -->
+  <dialog class="dialog dialog--wide" data-invite-dialog aria-labelledby="invite-title">
+    <h2 id="invite-title" data-invite-title>Paste these into the other app</h2>
+    <p class="muted">In <strong data-invite-name></strong>, open <em>Send data to an app</em>, paste both, and save. <strong>The code is shown only once</strong>, works for 24 hours and only once. Send it privately, like a password.</p>
+    <dl class="details">
+      <dt>Webhook URL</dt><dd><div class="secret"><code data-invite-url></code><button class="btn btn--sm" type="button" data-copy="[data-invite-url]">Copy</button></div></dd>
+      <dt>Connection code</dt><dd><div class="secret"><code data-invite-code></code><button class="btn btn--sm" type="button" data-copy="[data-invite-code]">Copy</button></div></dd>
+    </dl>
+    <p class="muted">Then come back here: the request appears under <strong>Waiting for your approval</strong>.</p>
+    <div class="dialog__actions"><span class="spacer"></span><button class="btn btn--yellow" type="button" data-invite-done>Done</button></div>
   </dialog>
 
   <!-- New API key -->
@@ -459,7 +516,7 @@
   <div class="toast" data-toast role="status" aria-live="polite"></div>
 
   <script src="../js/config.js?v=13"></script>
-  <script src="../js/store.js?v=21"></script>
-  <script src="admin.js?v=24"></script>
+  <script src="../js/store.js?v=22"></script>
+  <script src="admin.js?v=26"></script>
 </body>
 </html>

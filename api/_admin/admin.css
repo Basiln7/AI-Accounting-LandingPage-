@@ -226,7 +226,7 @@ code { background: var(--paper); padding: 1px 6px; border-radius: 4px; }
 .toolbar--log .section-title { margin: 0; }
 .result { display: inline-block; font-size: 12.5px; font-weight: 800; border: 2px solid var(--ink); border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
 .result--delivered { background: #c9f2d8; }
-.result--pending, .result--sending { background: var(--yellow); }
+.result--pending, .result--sending, .result--held { background: var(--yellow); }
 .result--failed { background: #ffd6d6; color: #7a0f0f; }
 .result__why { display: block; font-size: 12px; color: var(--muted); margin-top: 3px; max-width: 280px; overflow-wrap: anywhere; }
 .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
@@ -366,3 +366,31 @@ code { background: var(--paper); padding: 1px 6px; border-radius: 4px; }
 
 /* Site settings: contact details, then email (SMTP) */
 #panel-settings .settings { margin-bottom: 26px; }   /* keeps its own 860px width; the email card below is full width */
+
+/* Integrations: two ways to connect (AIA Link) */
+.int-intro--two { display: grid; gap: 18px; align-items: stretch; }
+.int-intro--two .muted { max-width: none; }
+.connect-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.connect-way { border: 2px solid var(--ink); border-radius: 14px; padding: 16px 18px; display: grid; gap: 10px; align-content: start; background: var(--paper); }
+.connect-way h3 { margin: 0; font-size: 16px; }
+.connect-way .muted { font-size: 14px; margin: 0; }
+.connect-way .btn { justify-self: start; }
+.advanced { margin: 0 0 14px; font-size: 14px; }
+.advanced summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
+.advanced[open] summary { margin-bottom: 8px; }
+.howto { margin: 0 0 8px; padding-left: 18px; display: grid; gap: 6px; font-size: 13.5px; }
+.dialog code, .details code { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; overflow-wrap: anywhere; }
+.details .secret { margin: 0; }
+.secret--sm { margin: 0; padding: 6px 8px 6px 10px; justify-content: space-between; }
+.secret--sm code { background: none; padding: 0; }
+.dest--request { background: #fff8d6; }
+.dest__ask { font-size: 14px; margin: 0; }
+.dest__ask strong { overflow-wrap: anywhere; }
+.chip--wait { background: var(--yellow); }
+.chip--ok { background: #d7f5dd; }
+.chip--bad { background: #ffd9d9; }
+.dest__state { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+@media (max-width: 720px) {
+  .connect-ways { grid-template-columns: 1fr; }
+  .connect-way .btn { justify-self: stretch; }
+}

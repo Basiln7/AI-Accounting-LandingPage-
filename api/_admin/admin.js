@@ -107,7 +107,7 @@
   $$('[data-tab]').forEach((tab) => tab.addEventListener('click', () => {
     selectTab(tab.dataset.tab);
     if (tab.dataset.tab === 'settings') loadSmtp();
-    if (tab.dataset.tab === 'integrations') { loadIntegrations(); loadKeys(); }
+    if (tab.dataset.tab === 'integrations') { loadIntegrations(); loadKeys(); loadLinks(); }
     if (tab.dataset.tab === 'prompts') loadPrompts();
     if (tab.dataset.tab === 'admins') loadAdmins();
   }));
@@ -353,7 +353,7 @@
   const Int = Store.integrations;
   let intData = { events: {}, destinations: [], deliveries: [] };
   let editing = null; // destination being edited, or null when adding
-  const RESULT_LABEL = { delivered: 'Delivered', pending: 'Retrying', sending: 'Sending…', failed: 'Failed' };
+  const RESULT_LABEL = { delivered: 'Delivered', pending: 'Retrying', sending: 'Sending…', failed: 'Failed', held: 'Waiting for approval' };
   const EVENT_LABEL = { 'lead.created': 'New enquiry', 'lead.updated': 'Enquiry updated', 'student.enrolled': 'Student enrolled', 'lead.deleted': 'Enquiry deleted', 'test.ping': 'Test' };
   const ago = (iso) => {
     if (!iso) return '';
@@ -381,14 +381,24 @@
     } catch (err) { toast('Could not load integrations: ' + err.message, true); }
   };
 
+  const LINK_STATE = {
+    pending: ['⏳ Waiting for approval', 'chip--wait'], active: ['✓ Approved', 'chip--ok'], rejected: ['Rejected', 'chip--bad'],
+    revoked: ['Disconnected', 'chip--bad'], expired: ['Expired', 'chip--bad'], failed: ['Connection lost', 'chip--bad']
+  };
   const destCard = (d) => {
-    const health = d.consecutive_failures
+    const link = d.link;
+    const closed = link && link.status !== 'active' && link.status !== 'pending';
+    const health = link && link.status === 'pending'
+      ? el('span', { class: 'dest__health', text: `Waiting for the admin of ${link.receiver_name || 'the other app'} to approve. New enquiries are kept and sent after that` + (d.held ? ` (${d.held} waiting).` : '.') + (link.message ? ' ' + link.message : '') })
+      : closed ? el('span', { class: 'dest__health bad', text: link.message || 'This connection is closed.' })
+      : d.consecutive_failures
       ? el('span', { class: 'dest__health bad', text: `⚠ Last ${d.consecutive_failures} send${d.consecutive_failures > 1 ? 's' : ''} failed: ${d.last_error}` })
       : d.last_success_at
         ? el('span', { class: 'dest__health ok', text: '✓ Working — last delivered ' + ago(d.last_success_at) })
         : el('span', { class: 'dest__health', text: 'Nothing sent yet. Use "Send test" to check the connection.' });
     const toggle = el('input', { type: 'checkbox', 'aria-label': 'Turn ' + d.name + ' on or off' });
     toggle.checked = d.enabled;
+    if (link && link.status !== 'active') toggle.disabled = true;
     toggle.addEventListener('change', async () => {
       try {
         await Int.update(d.id, { enabled: toggle.checked });
@@ -402,31 +412,49 @@
       return b;
     };
     const queue = [d.pending && `${d.pending} waiting`, d.failed && `${d.failed} failed`].filter(Boolean).join(' · ');
+    const [stateText, stateCls] = link ? LINK_STATE[link.status] || [link.status, ''] : [];
+    const del = btn(closed ? 'Remove' : 'Delete', async () => {
+      const q = link && !closed ? `Disconnect from ${d.name}? It is told that the connection is closed, and nothing more is sent.` : `Delete "${d.name}"? Nothing more will be sent to it.`;
+      if (!confirm(q)) return;
+      try { await Int.remove(d.id); toast(link ? 'Connection removed' : 'Destination deleted'); loadIntegrations(); } catch (err) { toast(err.message, true); }
+    }, 'btn btn--danger btn--sm');
+    const actions = link && link.status === 'pending'
+      ? [btn('Check now', async () => {
+          try {
+            const r = await Int.check(d.id);
+            const st = r.destination.link.status;
+            toast(st === 'active' ? 'Approved — sending is on' : st === 'pending' ? 'Still waiting for approval' : r.destination.link.message || 'Connection closed', st !== 'active' && st !== 'pending');
+          } catch (err) { toast(err.message, true); }
+          loadIntegrations();
+        }, 'btn btn--yellow btn--sm'), del]
+      : closed ? [del]
+      : null;
     return el('article', { class: 'dest' + (d.enabled ? '' : ' is-off') }, [
       el('div', { class: 'dest__head' }, [
         el('span', { class: 'dest__name', text: d.name }),
         el('label', { class: 'switch' }, [toggle, el('span', { text: d.enabled ? 'On' : 'Off' })])
       ]),
+      link ? el('div', { class: 'dest__state' }, [
+        el('span', { class: 'chip ' + stateCls, text: stateText }),
+        el('span', { class: 'result__why', text: link.status === 'active' && link.approved_at ? 'Connected app · approved ' + ago(link.approved_at) : 'Connected app · requested ' + ago(link.requested_at) })
+      ]) : null,
       el('span', { class: 'dest__url', text: d.url }),
       el('div', { class: 'chips' }, d.events.map((e) => el('span', { class: 'chip', text: EVENT_LABEL[e] || e, title: e }))),
       health,
       queue ? el('span', { class: 'dest__health', text: queue }) : null,
-      el('span', { class: 'dest__health', text: 'Signing secret: ' + d.secret_hint }),
-      el('div', { class: 'dest__actions' }, [
+      link ? null : el('span', { class: 'dest__health', text: 'Signing secret: ' + d.secret_hint }),
+      el('div', { class: 'dest__actions' }, actions || [
         btn('Send test', async () => {
           const { delivery } = await Int.test(d.id).catch((err) => { toast(err.message, true); return {}; });
           if (delivery) toast(delivery.status === 'delivered' ? `Test delivered (HTTP ${delivery.last_status})` : 'Test failed: ' + delivery.last_error, delivery.status !== 'delivered');
           loadIntegrations();
         }, 'btn btn--yellow btn--sm'),
         btn('Edit', () => openDest(d)),
-        btn('New secret', async () => {
+        link ? null : btn('New secret', async () => {
           if (!confirm(`Make a new signing secret for ${d.name}? The old one stops working immediately, so update the receiving side too.`)) return;
           try { const r = await Int.update(d.id, { rotate_secret: true }); showSecret(r.secret); loadIntegrations(); } catch (err) { toast(err.message, true); }
         }),
-        btn('Delete', async () => {
-          if (!confirm(`Delete the destination "${d.name}"? Nothing more will be sent to it.`)) return;
-          try { await Int.remove(d.id); toast('Destination deleted'); loadIntegrations(); } catch (err) { toast(err.message, true); }
-        }, 'btn btn--danger btn--sm')
+        del
       ])
     ]);
   };
@@ -479,20 +507,37 @@
   const destForm = $('[data-dest-form]');
   const openDest = (d) => {
     editing = d || null;
-    $('[data-dest-title]').textContent = d ? 'Edit destination' : 'Add destination';
+    const linked = !!(d && d.link);
+    $('[data-dest-title]').textContent = d ? 'Edit ' + d.name : 'Send data to an app';
+    $('[data-dest-intro]').hidden = !!d;
+    $('[data-dest-help]').hidden = !!d;
+    $('[data-dest-code-field]').hidden = !!d;
+    $('[data-dest-name-hint]').hidden = !!d;
     $('[data-dest-msg]').textContent = '';
     destForm.elements.name.value = d ? d.name : '';
     destForm.elements.url.value = d ? d.url : '';
+    destForm.elements.url.disabled = linked;
+    destForm.elements.code.value = '';
     destForm.elements.enabled.checked = d ? d.enabled : true;
+    destForm.elements.enabled.disabled = linked && d.link.status !== 'active';
+    syncDestCode();
     const chosen = d ? d.events : ['lead.created', 'student.enrolled'];
     $('[data-dest-events]').replaceChildren(...Object.entries(intData.events).map(([key, desc]) => {
       const box = el('input', { type: 'checkbox', name: 'events', value: key });
       box.checked = chosen.includes(key);
+      box.disabled = linked;   // the other app approved exactly these
       return el('label', { class: 'check' }, [box, el('span', {}, [document.createTextNode(EVENT_LABEL[key] || key), el('small', { text: desc + ' — ' + key })])]);
     }));
     destDialog.showModal();
-    destForm.elements.name.focus();
+    (d ? destForm.elements.name : destForm.elements.url).focus();
   };
+  // With a code the other app's admin approves first: "Turned on" doesn't apply yet
+  const syncDestCode = () => {
+    const hasCode = !!destForm.elements.code.value.trim();
+    $('[data-dest-enabled]').hidden = hasCode;
+    $('[data-dest-save]').textContent = editing ? 'Save' : hasCode ? 'Send connection request' : 'Save';
+  };
+  destForm.elements.code.addEventListener('input', syncDestCode);
   $('[data-int-add]').addEventListener('click', async () => {
     if (!Object.keys(intData.events).length) await loadIntegrations();
     openDest(null);
@@ -500,6 +545,7 @@
   destForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = destForm.elements;
+    const code = editing ? '' : f.code.value.trim();
     const body = {
       name: f.name.value.trim(),
       url: f.url.value.trim(),
@@ -507,15 +553,22 @@
       enabled: f.enabled.checked
     };
     const msg = $('[data-dest-msg]');
-    if (!body.name) { msg.textContent = 'Give the destination a name.'; return; }
-    if (!body.url) { msg.textContent = 'Enter the webhook URL.'; return; }
-    if (!body.events.length) { msg.textContent = 'Choose at least one event.'; return; }
+    if (!body.url) { msg.textContent = 'Paste the webhook URL.'; return; }
+    if (!body.name && !code) { msg.textContent = 'Give it a name, e.g. "Zapier – new leads".'; return; }
+    if (!body.events.length) { msg.textContent = 'Choose at least one thing to send.'; return; }
     await busy($('[data-dest-save]'), async () => {
       try {
         if (editing) {
-          await Int.update(editing.id, body);
+          const patch = editing.link ? { name: body.name, enabled: body.enabled } : body;
+          if (editing.link && editing.link.status !== 'active') delete patch.enabled;
+          await Int.update(editing.id, patch);
           destDialog.close();
-          toast('Destination saved');
+          toast('Saved');
+        } else if (code) {
+          const r = await Int.create({ ...body, code });
+          destDialog.close();
+          const l = r.destination.link;
+          toast(l.status === 'active' ? `Connected to ${r.destination.name}` : `Request sent. Waiting for the admin of ${l.receiver_name || r.destination.name} to approve.`);
         } else {
           const r = await Int.create(body);
           destDialog.close();
@@ -669,6 +722,149 @@
     });
   });
   $('[data-inlog-refresh]').addEventListener('click', (e) => busy(e.currentTarget, async () => { await loadKeys(); toast('Refreshed'); }));
+
+  /* ---------- Receive data from an app: AIA Link connections (api/links.js, docs/AIA-LINK.md) ---------- */
+  const Links = Store.links;
+  let linkData = { links: [], accepts: {}, destinations: [] };
+  const ACCEPT_LABEL = { 'lead.update': 'Change status & add notes', 'test.ping': 'Test' };
+  const LINK_LABEL = {
+    invited: ['Code not used yet', 'chip--wait'], pending: ['Waiting for you', 'chip--wait'], active: ['✓ Connected', 'chip--ok'],
+    rejected: ['Rejected', 'chip--bad'], revoked: ['Disconnected', 'chip--bad'], cancelled: ['Removed by the other app', 'chip--bad'], expired: ['Expired', 'chip--bad']
+  };
+  const loadLinks = async () => {
+    try { linkData = await Links.list(); renderLinks(); }
+    catch (err) { toast('Could not load connections: ' + err.message, true); }
+  };
+  const linkBtn = (text, fn, cls = 'btn btn--sm') => {
+    const b = el('button', { class: cls, type: 'button', text });
+    b.addEventListener('click', () => busy(b, fn));
+    return b;
+  };
+  const act = async (l, action, done) => {
+    try { await Links.act(l.id, action); toast(done); } catch (err) { toast(err.message, true); }
+    loadLinks(); loadKeys();
+  };
+  const siteHost = (site) => { try { return new URL(site).host; } catch (e) { return site || ''; } };
+  const eventChips = (events) => el('div', { class: 'chips' }, events.map((e) => el('span', { class: 'chip', text: ACCEPT_LABEL[e] || e, title: e })));
+
+  // A pending request: who is asking, what they will send, Approve / Reject
+  const requestCard = (l) => el('article', { class: 'dest dest--request' }, [
+    el('div', { class: 'dest__head' }, [el('span', { class: 'dest__name', text: l.sender.name }), el('span', { class: 'chip chip--wait', text: 'Wants to connect' })]),
+    el('p', { class: 'dest__ask' }, [
+      document.createTextNode('From '), el('strong', { text: siteHost(l.sender.site) || 'an app with no website given' }),
+      document.createTextNode(`, using the code you made for "${l.name}" ${ago(l.created_at)}. It wants to send:`)
+    ]),
+    eventChips(l.events),
+    el('span', { class: 'dest__health', text: 'Approve only if you gave this code to this app yourself. Its changes then work like yours: on Enrolled, the LMS and the welcome email follow.' }),
+    el('div', { class: 'dest__actions' }, [
+      linkBtn('Approve', () => act(l, 'approve', `${l.sender.name} connected`), 'btn btn--yellow btn--sm'),
+      linkBtn('Reject', async () => { if (confirm(`Reject ${l.sender.name}? Nothing it sends will be accepted.`)) await act(l, 'reject', 'Rejected'); }, 'btn btn--danger btn--sm')
+    ])
+  ]);
+
+  const linkCard = (l) => {
+    const [label, cls] = LINK_LABEL[l.status] || [l.status, ''];
+    const title = l.sender ? `${l.sender.name}` : l.name;
+    const lines = [];
+    if (l.status === 'invited') {
+      lines.push(el('span', { class: 'dest__health' + (l.code_expired || l.locked ? ' bad' : ''), text:
+        l.locked ? 'Too many wrong codes were tried. Make a new code.'
+        : l.code_expired ? 'The code expired (24 hours). Make a new one.'
+        : 'Paste the URL and the code into the other app. The code works until ' + fmtDate(l.code_expires_at) + '.' }));
+    }
+    if (l.sender && l.sender.site) lines.push(el('span', { class: 'dest__health', text: 'Website: ' + siteHost(l.sender.site) }));
+    if (l.status === 'active') {
+      lines.push(el('span', { class: 'dest__health' + (l.last_event_at ? ' ok' : ''), text: l.last_event_at ? `✓ Last received ${ago(l.last_event_at)} · ${l.event_count} message${l.event_count === 1 ? '' : 's'}` : 'Approved. Nothing received yet.' }));
+      if (l.reply_destination) lines.push(el('span', { class: 'dest__health', text: 'Its changes are not sent back to: ' + l.reply_destination }));
+    }
+    if (l.decided_at && l.status !== 'active') lines.push(el('span', { class: 'dest__health', text: `${label} ${ago(l.decided_at)}${l.decided_by ? ' by ' + l.decided_by : ''}` }));
+    const actions = [];
+    if (l.status === 'invited') {
+      actions.push(linkBtn('New code', async () => {
+        try { const r = await Links.act(l.id, 'new-code'); showInvite(l.name, r.url, r.code); } catch (err) { toast(err.message, true); }
+        loadLinks();
+      }, 'btn btn--yellow btn--sm'));
+    }
+    if (l.status === 'active') {
+      actions.push(linkBtn('Disconnect', async () => {
+        if (confirm(`Disconnect ${title}? Anything it sends from now on is refused, and it is told to stop.`)) await act(l, 'disconnect', 'Disconnected');
+      }, 'btn btn--danger btn--sm'));
+    } else {
+      actions.push(linkBtn('Delete', async () => {
+        if (!confirm(`Delete "${title}"?`)) return;
+        try { await Links.remove(l.id); toast('Deleted'); } catch (err) { toast(err.message, true); }
+        loadLinks();
+      }, 'btn btn--danger btn--sm'));
+    }
+    return el('article', { class: 'dest' + (l.status === 'active' || l.status === 'invited' ? '' : ' is-off') }, [
+      el('div', { class: 'dest__head' }, [el('span', { class: 'dest__name', text: title }), el('span', { class: 'chip ' + cls, text: label })]),
+      l.sender && l.sender.name !== l.name ? el('span', { class: 'result__why', text: 'Your name for it: ' + l.name }) : null,
+      el('div', { class: 'secret secret--sm' }, [el('code', { class: 'dest__url', text: l.url }), (() => { const c = el('button', { class: 'btn btn--sm', type: 'button', text: 'Copy URL' }); c.addEventListener('click', () => copyText(l.url, c)); return c; })()]),
+      l.events.length ? eventChips(l.events) : null,
+      ...lines,
+      el('div', { class: 'dest__actions' }, actions)
+    ]);
+  };
+
+  const renderLinks = () => {
+    const pending = linkData.links.filter((l) => l.status === 'pending');
+    const rest = linkData.links.filter((l) => l.status !== 'pending');
+    $('[data-requests]').replaceChildren(...pending.map(requestCard));
+    $('[data-requests-wrap]').hidden = !pending.length;
+    $('[data-links]').replaceChildren(...rest.map(linkCard));
+    $('[data-links-empty]').hidden = rest.length > 0;
+  };
+
+  const copyText = async (text, btnEl) => {
+    try { await navigator.clipboard.writeText(text); if (btnEl) { const t = btnEl.textContent; btnEl.textContent = 'Copied ✓'; setTimeout(() => { btnEl.textContent = t; }, 1500); } }
+    catch (err) { toast('Select the text and copy it manually', true); }
+  };
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-copy]');
+    if (b) { const src = $(b.dataset.copy); if (src) copyText(src.textContent, b); }
+  });
+
+  const inviteDialog = $('[data-invite-dialog]');
+  const showInvite = (name, url, code) => {
+    $('[data-invite-name]').textContent = name;
+    $('[data-invite-url]').textContent = url;
+    $('[data-invite-code]').textContent = code;
+    inviteDialog.showModal();
+  };
+  $('[data-invite-done]').addEventListener('click', () => inviteDialog.close());
+  inviteDialog.addEventListener('close', () => { $('[data-invite-code]').textContent = ''; });
+
+  const linkDialog = $('[data-link-dialog]');
+  const linkForm = $('[data-link-form]');
+  $('[data-link-add]').addEventListener('click', async () => {
+    linkForm.reset();
+    $('[data-link-msg]').textContent = '';
+    if (!Object.keys(linkData.accepts).length) await loadLinks();
+    $('[data-link-accepts]').textContent = 'This website can receive: ' + Object.values(linkData.accepts).join('; ') + '.';
+    linkDialog.showModal();
+    linkForm.elements.name.focus();
+  });
+  linkForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = linkForm.elements.name.value.trim();
+    const msg = $('[data-link-msg]');
+    if (!name) { msg.textContent = 'Name the app, e.g. "Sales CRM".'; return; }
+    busy($('[data-link-save]'), async () => {
+      try {
+        const r = await Links.create({ name });
+        linkDialog.close();
+        showInvite(name, r.url, r.code);
+        loadLinks();
+      } catch (err) { msg.textContent = err.message; }
+    });
+  });
+
+  // While the Integrations page is open and a connection waits for a decision, refresh every 20 s
+  setInterval(() => {
+    if ($('#panel-integrations').hidden || document.hidden || !isAdmin()) return;
+    if (intData.destinations.some((x) => x.link && x.link.status === 'pending')) loadIntegrations();
+    if (linkData.links.some((l) => l.status === 'invited' || l.status === 'pending')) loadLinks();
+  }, 20000);
 
   /* ---------- Email notifications (SMTP) ---------- */
   const smtpForm = $('[data-smtp]');

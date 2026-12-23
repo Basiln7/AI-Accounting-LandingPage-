@@ -87,9 +87,17 @@
       remove: (id) => request('DELETE', 'integrations?id=' + encodeURIComponent(id)),
       test: (id) => request('POST', 'integrations?action=test&id=' + encodeURIComponent(id)),
       retry: (id) => request('POST', 'integrations?action=retry' + (id ? '&id=' + encodeURIComponent(id) : '')),
-      run: () => request('POST', 'integrations?action=run')
+      run: () => request('POST', 'integrations?action=run'),
+      check: (id) => request('POST', 'integrations?action=check&id=' + encodeURIComponent(id))
     },
     // API keys that let other software update enquiries, and what it sent (admin only)
+    links: {
+      list: () => request('GET', 'links'),
+      create: (d) => request('POST', 'links', d),
+      act: (id, action) => request('POST', 'links?action=' + encodeURIComponent(action) + '&id=' + encodeURIComponent(id)),
+      update: (id, patch) => request('PATCH', 'links?id=' + encodeURIComponent(id), patch),
+      remove: (id) => request('DELETE', 'links?id=' + encodeURIComponent(id))
+    },
     apiKeys: {
       list: () => request('GET', 'api-keys'),
       create: (d) => request('POST', 'api-keys', d),

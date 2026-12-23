@@ -67,7 +67,9 @@ export async function db() {
       database.collection('inbound_log').createIndex({ at: 1 }, { expireAfterSeconds: 90 * 86400 }),
       database.collection('inbound_log').createIndex({ key_id: 1, idem: 1 }, { unique: true, partialFilterExpression: { idem: { $type: 'string' } } }),
       database.collection('api_hits').createIndex({ at: 1 }, { expireAfterSeconds: 3600 }),
-      database.collection('api_hits').createIndex({ key: 1, at: -1 })
+      database.collection('api_hits').createIndex({ key: 1, at: -1 }),
+      database.collection('link_events').createIndex({ at: 1 }, { expireAfterSeconds: 7 * 86400 }),
+      database.collection('destinations').createIndex({ 'link.status': 1 }, { partialFilterExpression: { 'link.status': { $type: 'string' } } })
     ]).catch((e) => { indexesPromise = null; throw e; });
   }
   await indexesPromise;
@@ -237,6 +239,8 @@ const sidHash = (sid) => crypto.createHash('sha256').update(sid).digest('hex');
 // Ties a session to the current password: changing it (or removing the admin) signs them out.
 const pwTag = (hash) => crypto.createHmac('sha256', signingKey()).update(String(hash)).digest('base64url').slice(0, 16);
 
+/** This site's own address, e.g. https://theaiaccounting.in (SITE_URL overrides what the request says). */
+export const siteOrigin = (req) => (process.env.SITE_URL || '').trim().replace(/\/+$/, '') || `${isSecure(req) ? 'https' : 'http'}://${host(req)}`;
 const isSecure = (req) => String(req.headers['x-forwarded-proto'] || '').startsWith('https') || !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host(req));
 const cookieAttrs = (req, maxAge) =>
   `Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}` + (isSecure(req) ? '; Secure' : '');

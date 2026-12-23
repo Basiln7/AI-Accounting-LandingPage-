@@ -31,6 +31,7 @@ export const EVENT_TYPES = {
 // "test.ping" is only sent by the admin panel's "Send test" button.
 
 export const EVENT_VERSION = 1;
+export const USER_AGENT = 'TheAiAccounting-Webhooks/1.0';
 const RETRY_MINUTES = [1, 5, 30, 120, 360, 720, 1440]; // then give up: 8 attempts over ~1.9 days
 export const MAX_ATTEMPTS = RETRY_MINUTES.length + 1;
 const TIMEOUT_MS = 8000;
@@ -161,23 +162,23 @@ function safeLookup(hostname, options, callback) {
   }).catch((e) => callback(e));
 }
 
-/** POSTs to a webhook URL through safeLookup. Never follows redirects. Reads at most 300 characters back. */
-function postWebhook(url, headers, body) {
+/** POSTs to a webhook URL through safeLookup. Never follows redirects. Reads at most `maxRead` characters back. */
+export function postWebhook(url, headers, body, { maxRead = 300, timeoutMs = TIMEOUT_MS } = {}) {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
     if (net.isIP(u.hostname.replace(/^\[|\]$/g, '')) && !allowPrivate() && isPrivateIp(u.hostname.replace(/^\[|\]$/g, ''))) {
       return reject(Object.assign(new Error('Webhook URL points to a private or local address.'), { code: 'EPRIVATE' }));
     }
     const lib = u.protocol === 'https:' ? https : http;
-    const req = lib.request(u, { method: 'POST', headers: { ...headers, 'content-length': Buffer.byteLength(body) }, lookup: safeLookup, timeout: TIMEOUT_MS });
-    const timer = setTimeout(() => req.destroy(Object.assign(new Error('timeout'), { name: 'TimeoutError' })), TIMEOUT_MS);
+    const req = lib.request(u, { method: 'POST', headers: { ...headers, 'content-length': Buffer.byteLength(body) }, lookup: safeLookup, timeout: timeoutMs });
+    const timer = setTimeout(() => req.destroy(Object.assign(new Error('timeout'), { name: 'TimeoutError' })), timeoutMs);
     req.on('timeout', () => req.destroy(Object.assign(new Error('timeout'), { name: 'TimeoutError' })));
     req.on('error', (e) => { clearTimeout(timer); reject(e); });
     req.on('response', (res) => {
       let text = '';
       res.setEncoding('utf8');
-      res.on('data', (c) => { if (text.length < 300) text += c; else res.destroy(); });
-      const done = () => { clearTimeout(timer); resolve({ status: res.statusCode, text: text.slice(0, 300) }); };
+      res.on('data', (c) => { if (text.length < maxRead) text += c; else res.destroy(); });
+      const done = () => { clearTimeout(timer); resolve({ status: res.statusCode, text: text.slice(0, maxRead) }); };
       res.on('end', done); res.on('close', done);
     });
     req.end(body);
@@ -201,6 +202,8 @@ export async function assertSafeUrl(raw) {
 /* ---------------- Emit ---------------- */
 /**
  * Records an event and queues a delivery for every enabled destination subscribed to it.
+ * A connection still waiting for the other app's approval gets a 'held' delivery: nothing leaves
+ * this site until it is approved (releaseHeld), and a rejection cancels it (cancelHeld).
  * Never throws: the business action (saving the enquiry) has already succeeded.
  */
 /** skipDestinationId: don't send this change back to the tool that made it (no ping-pong). */
@@ -210,21 +213,41 @@ export async function emit(type, data, { destinationId, skipDestinationId } = {}
     const event = { _id: 'evt_' + crypto.randomBytes(12).toString('hex'), type, version: EVENT_VERSION, data, created_at: new Date() };
     await d.collection('events').insertOne(event);
     const filter = destinationId ? { _id: destinationId }
-      : { enabled: true, events: type, ...(skipDestinationId ? { _id: { $ne: skipDestinationId } } : {}) };
-    const dests = await d.collection('destinations').find(filter, { projection: { _id: 1 } }).toArray();
+      : { $or: [{ enabled: true }, { 'link.status': 'pending' }], events: type, ...(skipDestinationId ? { _id: { $ne: skipDestinationId } } : {}) };
+    const dests = await d.collection('destinations').find(filter, { projection: { _id: 1, enabled: 1, 'link.status': 1 } }).toArray();
     if (!dests.length) return { event, deliveryIds: [] };
     const now = new Date();
+    const held = destinationId ? [] : dests.filter((x) => !x.enabled);
     const r = await d.collection('deliveries').insertMany(dests.map((x) => ({
       event_id: event._id, event_type: type, destination_id: x._id,
-      status: 'pending', attempts: 0, next_at: now, created_at: now
+      status: held.includes(x) ? 'held' : 'pending', attempts: 0, next_at: now, created_at: now
     })));
     const deliveryIds = Object.values(r.insertedIds);
     if (!destinationId) kick(deliveryIds);
+    // The decision may have come in between the lookup and the insert: settle those now
+    for (const x of held) {
+      const cur = await d.collection('destinations').findOne({ _id: x._id }, { projection: { 'link.status': 1 } });
+      const st = cur && cur.link && cur.link.status;
+      if (st === 'active') await releaseHeld(d, x._id);
+      else if (st !== 'pending') await cancelHeld(d, x._id, 'The connection was closed before it was approved.');
+    }
     return { event, deliveryIds };
   } catch (e) {
     console.error(`[events] could not record ${type}:`, e);
     return { event: null, deliveryIds: [] };
   }
+}
+
+/** Approved: send what was held, oldest first (next_at is still the time each event happened). */
+export async function releaseHeld(d, destinationId) {
+  const r = await d.collection('deliveries').updateMany({ destination_id: destinationId, status: 'held' }, { $set: { status: 'pending' } });
+  if (!r.modifiedCount) return;
+  const work = deliverDue({ limit: 50 }).catch((e) => console.error('[events] sending held events failed:', e));
+  try { waitUntil(work); } catch (e) { /* outside Vercel the promise simply runs on */ }
+}
+/** Rejected, expired, closed or deleted: what was held is never sent. */
+export async function cancelHeld(d, destinationId, why) {
+  await d.collection('deliveries').updateMany({ destination_id: destinationId, status: 'held' }, { $set: { status: 'failed', last_error: why } });
 }
 
 /** Sends the new deliveries in the background, then any older ones that are due. */
@@ -250,6 +273,9 @@ export function kickDue() {
     const due = await d.collection('deliveries').findOne(
       { status: { $in: ['pending', 'sending'] }, next_at: { $lte: new Date() } }, { projection: { _id: 1 } });
     if (due) await deliverDue({ limit: 10, deadlineMs: 8000 });
+    // Connections waiting for the other app's approval (AIA Link): ask for its decision
+    const { checkPendingLinks } = await import('./link.js');
+    await checkPendingLinks({ minAgeMs: 60000, limit: 5 });
   })().catch((e) => console.error('[events] background retry failed:', e));
   try { waitUntil(work); } catch (e) { /* outside Vercel the promise simply runs on */ }
 }
@@ -313,7 +339,7 @@ async function attempt(d, job) {
     const body = JSON.stringify({ id: event._id, type: event.type, version: event.version || EVENT_VERSION, timestamp: event.created_at.toISOString(), data: event.data });
     const res = await postWebhook(dest.url, {
       'content-type': 'application/json',
-      'user-agent': 'TheAiAccounting-Webhooks/1.0',
+      'user-agent': USER_AGENT,
       'webhook-id': event._id,
       'webhook-timestamp': String(ts),
       'webhook-signature': sign(secret, event._id, ts, body)
@@ -333,6 +359,13 @@ async function attempt(d, job) {
   if (!error) {
     await d.collection('destinations').updateOne({ _id: dest._id }, { $set: { last_success_at: new Date(), consecutive_failures: 0 } });
     return finish({ ...base, status: 'delivered', delivered_at: new Date() }, 'delivered');
+  }
+  // 410 Gone = "stop sending here" (REST Hooks convention): turn the destination off instead of retrying
+  if (status === 410 && job.event_type !== 'test.ping') {
+    const why = dest.link ? 'The receiving app disconnected (410 Gone), so sending was turned off.' : 'The receiver answered 410 Gone (it removed this webhook), so sending was turned off.';
+    const linkSet = dest.link ? { 'link.status': 'revoked', 'link.message': why, 'link.checked_at': new Date() } : {};
+    await d.collection('destinations').updateOne({ _id: dest._id }, { $set: { enabled: false, last_failure_at: new Date(), last_error: why, ...linkSet }, $inc: { consecutive_failures: 1 } });
+    return finish({ ...base, last_error: why, status: 'failed' }, 'failed');
   }
   await d.collection('destinations').updateOne({ _id: dest._id }, { $set: { last_failure_at: new Date(), last_error: error }, $inc: { consecutive_failures: 1 } });
   if (attempts >= MAX_ATTEMPTS || job.event_type === 'test.ping') return finish({ ...base, status: 'failed' }, 'failed');

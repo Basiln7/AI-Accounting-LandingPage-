@@ -4,10 +4,19 @@ This guide is for the developers of the sales CRM. The landing page already send
 **signed webhook** (see [INTEGRATIONS.md](INTEGRATIONS.md)). The CRM needs **one endpoint** that receives
 those webhooks and turns them into leads (sections 1–7). To send changes back, such as "this student
 paid", the CRM calls the landing page's inbound API with an API key (section 8). Nothing has to change on the landing page: once the endpoint is
-live, an admin adds its URL in **Admin → Integrations → + Add destination**.
+live, an admin adds its URL in **Admin → Integrations → + Send data to an app**.
 
-A working, dependency-free sample is in [examples/crm-receiver.mjs](examples/crm-receiver.mjs). It was
-tested against this landing page. Copy it and replace its in-memory `store` with your database.
+> **Recommended: connect with AIA Link** ([AIA-LINK.md](AIA-LINK.md)). The CRM shows a webhook URL and a
+> one-time connection code. The landing page admin pastes both under **Send data to an app**, and the
+> CRM admin approves the request. For the other direction, the landing page gives a URL and a code
+> under **Receive data from an app**, and the landing page admin approves. You need no API keys and no
+> copied secrets. The kit [examples/aia-link.mjs](examples/aia-link.mjs) does the protocol; the
+> sections below still apply to what the CRM does with each event.
+
+A working, dependency-free sample CRM is in [examples/crm-receiver.mjs](examples/crm-receiver.mjs): run
+`node docs/examples/crm-receiver.mjs` and open http://127.0.0.1:4000. It was tested against this landing
+page in both directions. Copy it and replace its JSON-file storage with your database. Without AIA Link,
+the endpoint below works with a plain webhook URL and the signing secret shown once.
 
 ```
  Landing page                                   CRM

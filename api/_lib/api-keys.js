@@ -40,7 +40,7 @@ export const keyToClient = (k, destNames = new Map()) => ({
 });
 
 /** Counts one hit and throws 429 when the window is full. */
-async function limit(d, key, max, windowMs, message) {
+export async function limit(d, key, max, windowMs, message) {
   const since = new Date(Date.now() - windowMs);
   const used = await d.collection('api_hits').countDocuments({ key, at: { $gt: since } });
   if (used >= max) {

@@ -169,6 +169,25 @@ Send `lead.created` to an automation tool and post to WhatsApp, Slack, Telegram 
 
 The retry schedule in `vercel.json` is daily (`0 3 * * *`), the most frequent Vercel Hobby allows. Due retries are also sent whenever someone opens the website or the admin panel (at most once a minute), whenever a new event is sent, and by the admin buttons, so on a site with visitors a retry goes out within minutes of its due time. On a very quiet site, a retry can wait until the next visit or until 3 am. On Vercel Pro, use `*/5 * * * *`. Alternatively, a free external cron service (e.g. cron-job.org) can call `GET https://<site>/api/dispatch` every 5 minutes with the header `Authorization: Bearer <CRON_SECRET>`.
 
+## Connecting your own apps: URL + code + approval (AIA Link)
+
+For your own projects (CRM, LMS, other sites), use [AIA-LINK.md](AIA-LINK.md) instead of copying secrets and keys:
+
+- **Send data to an app**: paste the app's webhook URL and its connection code, then tick the events.
+  The connection is saved *waiting for approval* and stays off. The other app's admin sees who is asking
+  and what will be sent, then approves or rejects. This site asks for the decision every minute, and
+  "Check now" asks at once. Enquiries that arrive meanwhile are held here and sent on
+  approval, or cancelled on rejection. A rejected or later disconnected connection
+  turns itself off (`410 Gone`).
+- **Receive data from an app**: you get a webhook URL (`/api/connect?id=lnk_…`) and a one-time code
+  (24 hours, single use). The other app's request appears under *Waiting for your approval*. This site
+  accepts `lead.update` (status and notes, the same fields as the API below). A change is never sent
+  back to your destination on the sender's site.
+
+Code: `api/_lib/link.js`, `api/connect.js`, `api/links.js`. Kit for other projects: `docs/examples/aia-link.mjs`.
+How to add it to your other projects and test any of them: [AIA-LINK-INTEGRATION.md](AIA-LINK-INTEGRATION.md).
+Tests: `npm run test:link` (41 checks, both roles, with the kit as the other app).
+
 ## The other direction: other software updating enquiries
 
 Built. Your CRM, payment system or automation tool can change an enquiry's status and add notes with

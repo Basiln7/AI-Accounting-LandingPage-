@@ -75,7 +75,7 @@ export function cleanInbound(body) {
 }
 
 /** Finds the enquiry: our id first, then the phone number (one enquiry per number), then email. */
-async function findLead(col, input) {
+export async function findLead(col, input) {
   if (input.lead_id) {
     const l = await col.findOne({ _id: new ObjectId(input.lead_id) }, { projection: { _id: 1, name: 1 } });
     if (l) return { lead: l, by: 'lead_id' };
@@ -92,7 +92,7 @@ async function findLead(col, input) {
   throw new ApiError(404, 'lead_not_found', 'No enquiry matches this lead_id, phone or email.');
 }
 
-const noteLine = (keyName, note) => {
+export const noteLine = (keyName, note) => {
   const when = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
   return `[${when} · ${keyName}] ${note}`;
 };

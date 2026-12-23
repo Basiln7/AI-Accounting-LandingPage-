@@ -19,3 +19,6 @@ desktop.ini
 
 # Uploaded ad videos (local development)
 uploads/
+
+# Data file of the example CRM (docs/examples/crm-receiver.mjs)
+crm-data.json

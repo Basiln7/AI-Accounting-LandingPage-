@@ -163,6 +163,8 @@ async function dispatchDue() {
     const { deliverDue } = await import('../api/_lib/events.js');
     const r = await deliverDue({ limit: 100, deadlineMs: 50_000 });
     if (r && r.processed) console.log('[dispatch]', JSON.stringify(r));
+    const { checkPendingLinks } = await import('../api/_lib/link.js');
+    await checkPendingLinks({ minAgeMs: 60_000, limit: 20 });
   } catch (e) {
     console.error('[dispatch] failed:', e.message);
   } finally { dispatching = false; }
