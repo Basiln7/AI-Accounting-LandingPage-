@@ -405,7 +405,7 @@ export function fromAdminPanel(req) {
 
 /* ---------------- Validation ---------------- */
 export const STATUSES = ['new', 'contacted', 'enrolled', 'not_interested'];
-export const SETTING_KEYS = ['phone', 'whatsapp', 'email', 'instagram', 'youtube', 'address', 'batch'];
+export const SETTING_KEYS = ['phone', 'whatsapp', 'email', 'instagram', 'youtube', 'address', 'batch', 'intro_video'];
 const LEAD_FIELDS = { name: 200, phone: 40, email: 200, city: 200, profile: 200, plan: 100, language: 50, message: 1000, source: 200 };
 
 const str = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, max);
@@ -452,6 +452,8 @@ export function cleanSettings(body) {
   for (const k of ['instagram', 'youtube']) {
     if (s[k] && !/^https:\/\/[^\s]+$/i.test(s[k])) throw new HttpError(400, `${k[0].toUpperCase() + k.slice(1)} link must start with https://`);
   }
+  // The introduction video on the home page: a video from the ad library, or '' for none
+  if (s.intro_video && !/^\/media\/[a-f0-9]{24}\.(mp4|webm)$/.test(s.intro_video)) throw new HttpError(400, 'Choose the introduction video from the list.');
   return s;
 }
 

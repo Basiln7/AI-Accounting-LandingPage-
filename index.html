@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Baloo+Chettan+2:wght@600;800&family=Bowlby+One&family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400&family=Noto+Sans+Malayalam:wght@400..800&family=Rubik+Dirt&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=17" />
+  <link rel="stylesheet" href="css/styles.css?v=20" />
   <script>
     /* Set language before first paint to avoid a flash of the wrong language */
     (function () {
@@ -105,7 +105,10 @@
 
         <div class="hero__media">
           <div class="course-card">
-            <img src="assets/logo-square.png" alt="" width="800" height="800" class="course-card__img" />
+            <div class="course-card__cover">
+              <img src="assets/course-cover.webp" alt="Your mentor, Thasleem Arif" width="1200" height="675" fetchpriority="high" class="course-card__img" />
+              <a href="#intro" class="cover-play" data-intro-play hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg><span data-i18n="intro.watch">Watch intro</span></a>
+            </div>
             <div class="course-card__body">
               <p class="course-card__label" data-i18n="card.label">AI for Accountants</p>
               <ul class="course-card__list">
@@ -129,6 +132,27 @@
         <span>GST with AI</span><b>✦</b><span class="ml-font">AI ഉപയോഗിച്ച് GST</span><b>✦</b><span>Excel + AI</span><b>✦</b><span class="ml-font">ബാങ്ക് റീകൺസിലിയേഷൻ മിനിറ്റുകളിൽ</span><b>✦</b><span>ERP automation with MCP</span><b>✦</b><span class="ml-font">ഫിനാൻഷ്യൽ റിപ്പോർട്ടുകൾ</span><b>✦</b><span>Get certified</span><b>✦</b><span class="ml-font">ജോലിക്ക് റെഡി</span><b>✦</b>
       </div>
     </div>
+
+    <!-- INTRODUCTION VIDEO (shown when one is chosen in Admin → Site settings) -->
+    <section class="section section--paper intro" id="intro" aria-labelledby="intro-h" data-intro hidden>
+      <div class="container intro__grid">
+        <div class="intro__copy">
+          <p class="eyebrow" data-i18n="intro.eyebrow">Introduction</p>
+          <h2 id="intro-h" class="h2" data-i18n="intro.title">Meet your mentor, Thasleem Arif.</h2>
+          <p class="lead" data-i18n="intro.lead">Watch this short video before you decide. Then see everything the course covers, module by module.</p>
+        </div>
+        <div class="intro__media">
+          <div class="intro__player" data-intro-player>
+            <video data-intro-video playsinline preload="none" poster="assets/intro-poster.webp" width="720" height="964" aria-labelledby="intro-h"></video>
+            <button type="button" class="intro__play" data-intro-play><span class="intro__pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg><span data-i18n="intro.play">Play video</span></span><span class="intro__pill intro__pill--sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9zM15.5 8.2v7.6a4.2 4.2 0 0 0 0-7.6zM15.5 4v2.2a6.2 6.2 0 0 1 0 11.6V20a8.3 8.3 0 0 0 0-16z"/></svg><span data-i18n="intro.sound">Tap for sound</span></span></button>
+          </div>
+        </div>
+        <div class="intro__ctas">
+          <a href="#enroll" class="btn btn--yellow btn--lg" data-plan="Recorded course"><span data-i18n="cta.enroll">Enroll now</span> <span aria-hidden="true">→</span></a>
+          <a href="#curriculum" class="btn btn--lg" data-i18n="hero.curriculum">See the curriculum</a>
+        </div>
+      </div>
+    </section>
 
     <!-- WHO IT'S FOR -->
     <section class="section section--paper" id="audience" aria-labelledby="aud-h">
@@ -416,8 +440,8 @@
 
   <script src="js/attribution.js?v=1" defer></script>
   <script src="js/config.js?v=13" defer></script>
-  <script src="js/store.js?v=21" defer></script>
-  <script src="js/i18n.js?v=16" defer></script>
-  <script src="js/main.js?v=14" defer></script>
+  <script src="js/store.js?v=23" defer></script>
+  <script src="js/i18n.js?v=18" defer></script>
+  <script src="js/main.js?v=16" defer></script>
 </body>
 </html>

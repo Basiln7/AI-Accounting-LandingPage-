@@ -3,7 +3,7 @@
 //   POST ?name=<file name>&label=<optional name, e.g. Ad 1>   upload: the raw file is the request body
 //                                (Content-Type video/mp4, video/webm, image/jpeg, image/png, image/webp or image/gif)
 //   PATCH ?id=…  { label }        rename: the admin's own name for the ad (e.g. "Ad 1"); "" = use the file name
-//   DELETE ?id=…                 delete an ad that no page uses
+//   DELETE ?id=…                 delete an ad that no page uses (nor the home page, as its introduction video)
 // Files are streamed to UPLOAD_DIR (never held in memory) under a random id; the type is checked from the
 // file's first bytes, not its name. Ads are stored ONLY in Cloudflare R2 (api/_lib/storage.js): the upload is
 // briefly buffered in UPLOAD_DIR while it is checked, sent to the bucket, then removed from this server's disk.
@@ -65,7 +65,7 @@ export default handler({
       : `The video is larger than ${Math.round(max / 1048576)} MB. Compress it (e.g. 720p) and try again.`;
     const length = Number(req.headers['content-length']);
     if (length > max) throw new HttpError(413, tooBig);
-    // Checked before the file is received: no point making the admin wait for a 200 MB upload that can't be stored
+    // Checked before the file is received: no point making the admin wait for a 300 MB upload that can't be stored
     if (!r2Config().enabled) {
       req.resume();
       throw new HttpError(503, 'Cloud storage (Cloudflare R2) is not set up, so ads cannot be uploaded. ' +
@@ -118,6 +118,9 @@ export default handler({
     const d = await promptsDb();
     const users = await d.collection('prompts').find({ video_id: _id }, { projection: { slug: 1 } }).toArray();
     if (users.length) throw new HttpError(409, 'This ad is used by: /' + users.map((u) => u.slug).join(', /') + '. Choose another ad (or "No ad") on those pages first.');
+    if (await d.collection('settings').findOne({ _id: 'site', intro_video: { $regex: '^/media/' + String(_id) + '\\.' } }, { projection: { _id: 1 } })) {
+      throw new HttpError(409, 'This is the introduction video on the home page. Choose another one (or "No video") in Site settings first.');
+    }
     const v = await d.collection('videos').findOne({ _id });
     if (!v) throw new HttpError(404, 'Video not found.');
     if (v.storage === 'r2') {

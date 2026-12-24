@@ -111,6 +111,8 @@
           <label class="field"><span>YouTube URL <small>(optional — hidden if empty)</small></span><input name="youtube" type="url" maxlength="200" placeholder="https://www.youtube.com/@yourchannel" /></label>
           <label class="field"><span>Address / city</span><input name="address" type="text" maxlength="200" placeholder="Kochi, Kerala" /></label>
         </div>
+        <label class="field"><span>Introduction video <small>(home page, under the first screen)</small></span><select name="intro_video" data-intro-video><option value="">No video (hide the section)</option></select></label>
+        <p class="muted">Upload the video in <strong>Prompts</strong> first (MP4, best under 30 MB), then choose it here. Upright videos (3:4) fit best.</p>
         <div class="settings__actions">
           <button class="btn btn--yellow" type="submit">Save settings</button>
           <p class="msg" data-settings-msg role="status"></p>
@@ -516,7 +518,7 @@
   <div class="toast" data-toast role="status" aria-live="polite"></div>
 
   <script src="../js/config.js?v=13"></script>
-  <script src="../js/store.js?v=22"></script>
-  <script src="admin.js?v=26"></script>
+  <script src="../js/store.js?v=23"></script>
+  <script src="admin.js?v=28"></script>
 </body>
 </html>

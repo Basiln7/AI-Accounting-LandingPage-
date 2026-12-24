@@ -115,7 +115,7 @@ export const VIDEO_TYPES = { 'video/mp4': 'mp4', 'video/webm': 'webm' };
 export const IMAGE_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
 export const EXT_TYPES = { mp4: 'video/mp4', webm: 'video/webm', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
 export const mediaKind = (mime) => (String(mime).startsWith('image/') ? 'image' : 'video');
-export const maxVideoBytes = () => Math.max(1, Number(process.env.MAX_VIDEO_MB) || 200) * 1024 * 1024;
+export const maxVideoBytes = () => Math.max(1, Number(process.env.MAX_VIDEO_MB) || 300) * 1024 * 1024;
 export const maxImageBytes = () => Math.max(1, Number(process.env.MAX_IMAGE_MB) || 15) * 1024 * 1024;
 export const uploadDir = () => path.resolve(process.env.UPLOAD_DIR || path.join(process.cwd(), 'uploads'));
 export const videoFile = (v) => path.join(uploadDir(), `${String(v._id)}.${v.ext}`);

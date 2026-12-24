@@ -1,7 +1,7 @@
 // /api/settings
-//   GET  public — phone, WhatsApp, email, Instagram, YouTube, address, batch date
+//   GET  public — phone, WhatsApp, email, Instagram, YouTube, address, batch date, introduction video
 //   PUT  admin  — save them
-import { handler, send, readJson, db, requireFullAdmin, cleanSettings, SETTING_KEYS } from './_lib/core.js';
+import { handler, send, readJson, db, requireFullAdmin, cleanSettings, SETTING_KEYS, HttpError, ObjectId } from './_lib/core.js';
 import { kickDue } from './_lib/events.js';
 
 const DOC_ID = 'site';
@@ -22,7 +22,13 @@ export default handler({
 
   async PUT(req, res) {
     await requireFullAdmin(req);
-    const s = cleanSettings(await readJson(req));
+    const body = await readJson(req);
+    const s = cleanSettings(body);
+    if (body.intro_video === undefined) delete s.intro_video;   // an older admin page doesn't send it: keep the saved one
+    else if (s.intro_video) {
+      const _id = new ObjectId(s.intro_video.slice(7, 31));
+      if (!(await (await db()).collection('videos').findOne({ _id, ext: s.intro_video.slice(32) }, { projection: { _id: 1 } }))) throw new HttpError(400, 'That video no longer exists. Pick another one.');
+    }
     await (await db()).collection('settings').updateOne(
       { _id: DOC_ID },
       { $set: { ...s, updated_at: new Date() } },

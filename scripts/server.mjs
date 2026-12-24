@@ -23,6 +23,7 @@ const PROD = process.env.NODE_ENV === 'production';
 const PORT = Number(process.env.PORT) || (PROD ? 3000 : 5188);
 const HOST = process.env.HOST || '127.0.0.1';          // keep 127.0.0.1 on a VPS: only Nginx may talk to it
 const DISPATCH_MINUTES = Number(process.env.DISPATCH_EVERY_MINUTES ?? 5);
+const BODY_TIMEOUT = 30_000;
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -96,6 +97,12 @@ const server = http.createServer(async (req, res) => {
   } catch (e) {
     res.statusCode = 400; return res.end('Bad request');
   }
+  // Everything except a video/image upload must arrive within 30 seconds (slow-connection protection)
+  if (!(req.method === 'POST' && /^\/api\/videos\/?$/.test(pathname))) {
+    const slow = setTimeout(() => { if (!req.complete) req.destroy(); }, BODY_TIMEOUT);
+    slow.unref();
+    res.on('close', () => clearTimeout(slow));
+  }
   applyHeaders(res, pathname);
   res.on('finish', () => {
     if (!pathname.startsWith('/api/') && res.statusCode < 400) return;
@@ -144,7 +151,7 @@ const server = http.createServer(async (req, res) => {
 
 // Slow-connection (slowloris) protection and sane limits
 server.headersTimeout = 15_000;
-server.requestTimeout = 30_000;
+server.requestTimeout = 60 * 60_000;   // a 300 MB video needs many minutes on a slow line; every other request gets BODY_TIMEOUT (below)
 server.keepAliveTimeout = 5_000;
 server.maxHeadersCount = 100;
 

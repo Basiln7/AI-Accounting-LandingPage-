@@ -106,7 +106,7 @@
   /* ---------- Tabs ---------- */
   $$('[data-tab]').forEach((tab) => tab.addEventListener('click', () => {
     selectTab(tab.dataset.tab);
-    if (tab.dataset.tab === 'settings') loadSmtp();
+    if (tab.dataset.tab === 'settings') { loadSmtp(); fillIntroVideos($('[data-intro-video]').value); }
     if (tab.dataset.tab === 'integrations') { loadIntegrations(); loadKeys(); loadLinks(); }
     if (tab.dataset.tab === 'prompts') loadPrompts();
     if (tab.dataset.tab === 'admins') loadAdmins();
@@ -324,9 +324,19 @@
 
   /* ---------- Settings ---------- */
   const settingsForm = $('[data-settings]');
+  // The videos an admin can show on the home page. The saved one is always listed, so saving never drops it by accident.
+  const fillIntroVideos = async (current) => {
+    let videos = [];
+    try { videos = (await Store.prompts.list()).videos.filter((v) => v.kind === 'video'); } catch (e) { /* keep the saved one */ }
+    const options = videos.map((v) => el('option', { value: v.url, text: v.name }));
+    if (current && !videos.some((v) => v.url === current)) options.push(el('option', { value: current, text: 'Current video' }));
+    $('[data-intro-video]').replaceChildren(el('option', { value: '', text: 'No video (hide the section)' }), ...options);
+    $('[data-intro-video]').value = current;
+  };
   const loadSettings = async () => {
     try {
       const s = await Store.getSettings({ fresh: true });
+      await fillIntroVideos(s.intro_video || '');
       Store.SETTING_KEYS.forEach((k) => { if (settingsForm.elements[k]) settingsForm.elements[k].value = s[k] || ''; });
     } catch (err) { toast('Could not load settings: ' + err.message, true); }
   };
@@ -1234,7 +1244,7 @@
         : 'Choose an MP4 or WebM video, or a JPG, PNG, WebP or GIF image.', true);
       return;
     }
-    const maxMb = isImage ? (promptData.max_image_mb || 15) : (promptData.max_video_mb || 200);
+    const maxMb = isImage ? (promptData.max_image_mb || 15) : (promptData.max_video_mb || 300);
     if (file.size > maxMb * 1048576) {
       toast(isImage ? `The image is ${mb(file.size)}; the limit is ${maxMb} MB. Save it smaller (e.g. 1080 px wide JPG).` : `The video is ${mb(file.size)}; the limit is ${maxMb} MB. Compress it (e.g. 720p) and try again.`, true);
       return;

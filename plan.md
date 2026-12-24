@@ -15,7 +15,7 @@
 | Published | Turned off → the address shows the normal 404 page |
 | Statistics (read-only) | Views, videos skipped or finished, and copies, per page: shows which ad and prompt works |
 
-**Video library:** upload MP4 or WebM (up to 200 MB; the limit is configurable), see size and which pages use each video, and delete. A video in use can't be deleted until those pages use another one.
+**Video library:** upload MP4 or WebM (up to 300 MB; the limit is configurable), see size and which pages use each video, and delete. A video in use can't be deleted until those pages use another one.
 
 ## What the visitor sees on `/<name>`
 1. The page in the site's own brand: logo, blue, yellow and black, the same fonts.

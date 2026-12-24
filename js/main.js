@@ -31,8 +31,54 @@
       if (href) el.href = href;
     });
   };
+  /* ---------- Introduction video (chosen in Site settings). It starts without sound when it scrolls into view
+     (browsers block sound until the visitor taps), pauses when it leaves, and downloads nothing before that. ---------- */
+  const introVideo = document.querySelector('[data-intro-video]');
+  const introPlayer = document.querySelector('[data-intro-player]');
+  const applyIntro = () => {
+    const src = /^\/media\/[a-f0-9]{24}\.(mp4|webm)$/.test(settings.intro_video || '') ? settings.intro_video : '';
+    if (src && introVideo.getAttribute('src') !== src) introVideo.src = src;
+    document.querySelector('[data-intro]').hidden = !src;
+    document.querySelector('.cover-play').hidden = !src;
+  };
+  let introAuto = !reduceMotion && !(navigator.connection && navigator.connection.saveData);   // may it still start by itself?
+  let introLeft = false;   // paused by us because it left the screen (not by the visitor)
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver((entries) => {
+      const ratio = entries[entries.length - 1].intersectionRatio;
+      if (ratio < 0.15) {
+        if (!introVideo.paused && !document.fullscreenElement && document.pictureInPictureElement !== introVideo) { introLeft = true; introVideo.pause(); }
+      } else if (ratio >= 0.4 && introVideo.getAttribute('src')) {
+        if (introLeft) { introLeft = false; introVideo.play().catch(() => {}); }
+        else if (introAuto && introVideo.paused) {
+          introAuto = false;
+          introVideo.muted = true;
+          introPlayer.classList.add('is-preview');
+          introVideo.play().catch(() => { if (!introPlayer.classList.contains('is-playing')) introPlayer.classList.remove('is-preview'); });   // refused (e.g. battery saver): the Play button stays
+        }
+      }
+    }, { threshold: [0, 0.15, 0.4] }).observe(introPlayer);
+  }
+  document.querySelectorAll('[data-intro-play]').forEach((b) => b.addEventListener('click', (e) => {
+    if (b.tagName === 'A') { e.preventDefault(); introPlayer.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' }); }
+    if (introPlayer.classList.contains('is-preview')) introVideo.currentTime = 0;   // with sound: from the beginning
+    introPlayer.classList.remove('is-preview');
+    introPlayer.classList.add('is-playing');
+    introAuto = false;
+    introVideo.muted = false;
+    introVideo.controls = true;
+    introVideo.focus({ preventScroll: true });
+    introVideo.play().catch(() => { /* the browser's own controls are showing: the visitor can press play there */ });
+  }));
+  introVideo.addEventListener('ended', () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    introPlayer.classList.remove('is-playing', 'is-preview');
+    introVideo.controls = false;
+    introVideo.load();   // back to the cover picture
+  });
+
   applySettings();
-  if (Store) Store.getSettings().then((s) => { settings = s; applySettings(); }).catch(() => { /* keep defaults */ });
+  if (Store) Store.getSettings().then((s) => { settings = s; applySettings(); applyIntro(); }).catch(() => { /* keep defaults */ });
 
   /* ---------- Language: English / Malayalam ---------- */
   const i18nEls = [...document.querySelectorAll('[data-i18n]')];

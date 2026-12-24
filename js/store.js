@@ -7,7 +7,7 @@
   const cfg = window.APP_CONFIG || {};
   const DEFAULTS = cfg.defaults || {};
 
-  const SETTING_KEYS = ['phone', 'whatsapp', 'email', 'instagram', 'youtube', 'address', 'batch'];
+  const SETTING_KEYS = ['phone', 'whatsapp', 'email', 'instagram', 'youtube', 'address', 'batch', 'intro_video'];
   const LEAD_FIELDS = ['name', 'phone', 'email', 'city', 'profile', 'plan', 'language', 'message', 'source'];
   const STATUSES = ['new', 'contacted', 'enrolled', 'not_interested'];
 
