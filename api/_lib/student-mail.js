@@ -117,7 +117,7 @@ export function welcomeMail(lead, site = {}, opts = {}) {
       ['Course', 'AI for Accountants'],
       ['Plan', plan],
       ['Preferred language', ['Malayalam', 'English', 'Both'].includes(lead.language) ? (lead.language === 'Both' ? 'Malayalam and English' : lead.language) : ''],
-      ['Access', '1 year'],
+      ['Access', '2 years'],
       ...(opts.payment ? [
         ['Paid', inr(opts.payment.amount)],
         ['Paid on', new Date(opts.payment.paid_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' })],

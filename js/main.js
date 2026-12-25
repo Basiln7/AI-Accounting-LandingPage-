@@ -163,7 +163,7 @@
   const paidBox = document.querySelector('[data-paid]');
   function applyPayment() {
     paying = settings.online_payment === true;
-    askBtn.hidden = !paying;
+    form.querySelectorAll('[data-ask-only]').forEach((x) => { x.hidden = !paying; });
     form.querySelector('[data-secure]').hidden = !paying;
     applyTexts();
   }
@@ -251,7 +251,7 @@
     if (await pollStatus(order.order_id, 7) === 'paid') return showPaid(p.razorpay_payment_id);
     ticket = null;
     form.reset();
-    submitBtn.hidden = askBtn.hidden = true;   // nothing left to press: paying twice must not be easy
+    form.querySelector('[data-actions]').hidden = true;   // nothing left to press: paying twice must not be easy
     showMsg('pay.slow', true);
   };
 
@@ -303,7 +303,8 @@
     }
 
     submitBtn.disabled = askBtn.disabled = true;
-    submitBtn.classList.add('is-loading');
+    const pressed = pay || !paying ? submitBtn : askBtn;
+    pressed.classList.add('is-loading');
     showMsg('form.sending', true);
     try {
       const params = new URLSearchParams(location.search);
@@ -339,7 +340,7 @@
       showMsg('form.error', false);
     } finally {
       submitBtn.disabled = askBtn.disabled = false;
-      submitBtn.classList.remove('is-loading');
+      pressed.classList.remove('is-loading');
     }
   });
 

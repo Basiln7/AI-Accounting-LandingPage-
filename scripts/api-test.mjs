@@ -70,6 +70,7 @@ check('/admin/ is a plain 404 (panel moved)', (await page('/admin/')) === 404);
 check('/admin is a plain 404', (await page('/admin')) === 404);
 if (process.env.ADMIN_PATH) check('panel loads at the secret ADMIN_PATH', (await page('/' + process.env.ADMIN_PATH + '/')) === 200);
 check('/package.json not readable', (await page('/package.json')) !== 200);
+for (const p of ['/privacy.html', '/terms.html', '/refund.html']) check(p + ' opens', (await page(p)) === 200);
 check('/vercel.json not readable', (await page('/vercel.json')) !== 200);
 r = await call('POST', 'auth', { email: EMAIL, password: PASSWORD }, { headers: { 'X-Admin-Path': '' } });
 check('login API is a 404 without the panel address', r.status === 404, r.status);

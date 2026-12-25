@@ -4,7 +4,7 @@
 //   npm run dev          → same server with local defaults (port 5188)
 //
 // What it does, in place of Vercel:
-//   • serves ONLY the public files (index.html, robots.txt, sitemap.xml, assets/, css/, js/) — never source,
+//   • serves ONLY the public files (index.html, the privacy/terms/refund pages, robots.txt, sitemap.xml, assets/, css/, js/) — never source,
 //     config, docs, dotfiles or node_modules (allow-list, not block-list)
 //   • runs /api/<name> from api/<name>.js
 //   • everything else → api/panel.js: the admin panel at /<ADMIN_PATH>/, the 404 page for the rest
@@ -33,7 +33,7 @@ const TYPES = {
   '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2'
 };
 // Public files only. Anything not listed here is never read from disk by the static handler.
-const PUBLIC_FILES = new Set(['index.html', 'robots.txt', 'sitemap.xml', 'favicon.ico']);
+const PUBLIC_FILES = new Set(['index.html', 'privacy.html', 'terms.html', 'refund.html', 'robots.txt', 'sitemap.xml', 'favicon.ico']);
 const PUBLIC_DIRS = ['assets', 'css', 'js'];
 
 /* ---------- Start-up checks: refuse to run production with a broken or unsafe config ---------- */

@@ -786,9 +786,15 @@ html[lang="ml"] :is(.hero__title, .h2, h3) { overflow-wrap: break-word; }
 .form__msg.is-error { color: #c01f1f; }
 /* Online payment */
 .form[hidden], .form [hidden] { display: none; }
-.form__ask { justify-self: center; background: none; border: 0; padding: 8px 4px; min-height: 44px; font: inherit; font-weight: 700; color: var(--blue); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.form__ask:hover { color: var(--ink); }
-.form__ask:disabled { opacity: .5; cursor: progress; }
+.form__actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 16px; align-items: start; }
+.form__action { display: grid; gap: 10px; }
+.form__actions[hidden], .form__action[hidden], .form__hint[hidden] { display: none; }
+.form__actions .form__submit { padding-inline: 14px; }
+.form__submit--ask { background: var(--white); color: var(--ink); }
+.form__hint { font-size: 14px; line-height: 1.4; color: var(--muted); text-align: center; }
+.form__legal { font-size: 14px; color: var(--muted); text-align: center; }
+.form__legal a { color: var(--blue); font-weight: 600; }
+.form__legal strong { color: var(--ink); }
 .form__secure { font-size: 13px; color: var(--muted); text-align: center; }
 .paid { justify-items: start; }
 .paid:focus { outline: none; }

@@ -1,0 +1,22 @@
+/* Privacy, Terms and Refund pages (loaded after styles.css) */
+.legal-page { background: var(--white); }
+.legal-head { background: var(--blue); color: var(--white); border-bottom: var(--border); }
+.legal-head .container { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 10px; }
+.legal-head img { width: 76px; }
+.legal-head__back { font-weight: 700; padding: 10px 0; }
+.legal { width: min(720px, 100% - 40px); margin: 0 auto; padding: 48px 0 72px; overflow-wrap: anywhere; }
+.legal h1 { font-family: var(--font-display); font-weight: 400; font-size: clamp(30px, 6vw, 46px); overflow-wrap: normal; }
+.legal__date { color: var(--muted); font-size: 15px; margin: 12px 0 28px; }
+.legal h2 { font-size: 22px; font-weight: 800; line-height: 1.25; margin: 36px 0 10px; }
+.legal section > * + *:not(h2) { margin-top: 10px; }
+.legal section:not(:has(h2)) { margin-top: 12px; }
+.legal ul { list-style: disc; padding-left: 22px; display: grid; gap: 8px; }
+.legal li::marker { color: var(--blue); }
+.legal a { color: var(--blue); font-weight: 600; }
+.legal code { background: var(--paper); padding: 1px 6px; border-radius: 5px; }
+.legal__box { background: var(--paper); border: var(--border); border-radius: var(--radius); padding: 18px 20px; display: grid; gap: 14px; }
+.legal .legal__contact { list-style: none; padding: 0; }
+.legal-foot { background: var(--ink); color: var(--white); padding: 22px 0 calc(22px + env(safe-area-inset-bottom)); }
+.legal-foot nav { display: flex; flex-wrap: wrap; gap: 4px 24px; }
+.legal-foot a { padding: 9px 0; text-decoration: none; }
+.legal-foot a:hover, .legal-foot [aria-current] { color: var(--yellow); }

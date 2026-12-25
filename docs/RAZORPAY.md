@@ -7,12 +7,12 @@ the first real payment. Do the steps in order.
 
 ## How it works
 
-1. The student fills in the form and presses **Pay ₹1,499 and enroll**. The enquiry is saved first, so you never lose a lead.
+1. The student fills in the form and presses **Enroll and pay ₹1,499**. The enquiry is saved first, so you never lose a lead.
 2. Razorpay's payment window opens (UPI, card, net banking, wallet). Card and UPI details go only to Razorpay, never to your server.
 3. The server checks with Razorpay that the money really arrived. It never trusts the browser.
 4. The student is marked **Enrolled**. That sends the welcome email and tells your LMS (`student.enrolled`), the same as when you click Enrolled yourself.
 
-Students with questions press **call me back** instead, and you get a normal enquiry.
+Students with questions press **Enquire** instead: nothing is paid, and you get a normal enquiry.
 
 **If the student closes the page after paying**, Razorpay still tells the server (the *webhook*). If that fails too, the
 server asks Razorpay by itself every few minutes. A payment is never lost, and nobody is enrolled twice.
@@ -82,8 +82,9 @@ The webhook can't reach your own computer. That is normal: the site finds the pa
 Razorpay checks your website before it gives you live keys. It asks for these pages:
 **About us, Contact us, Pricing, Terms and conditions, Privacy policy, Refund policy.**
 
-> ⚠️ The footer links **Privacy policy**, **Terms** and **Refund policy** don't lead anywhere yet. Write these pages
-> before you apply. You decide the rules, for example how many days a student has to ask for a refund.
+The last three are `terms.html`, `privacy.html` and `refund.html`, linked at the bottom of the course page and next to the pay
+button. The course page itself shows the price, what the course is, and your contact details. If you change a rule, for example
+refunds, change the page **and** the line next to the pay button (`f.legalNotePay` in `js/i18n.js`, English and Malayalam).
 
 Also put your real phone number and email in **Admin → Site settings**.
 

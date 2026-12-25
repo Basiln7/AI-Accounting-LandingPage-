@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Baloo+Chettan+2:wght@600;800&family=Bowlby+One&family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400&family=Noto+Sans+Malayalam:wght@400..800&family=Rubik+Dirt&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=21" />
+  <link rel="stylesheet" href="css/styles.css?v=23" />
   <script>
     /* Set language before first paint to avoid a flash of the wrong language */
     (function () {
@@ -113,7 +113,7 @@
               <p class="course-card__label" data-i18n="card.label">AI for Accountants</p>
               <ul class="course-card__list">
                 <li data-i18n="card.l1">Recorded video lessons</li>
-                <li data-i18n="card.l2">Learn any time, for 1 year</li>
+                <li data-i18n="card.l2">Learn any time, for 2 years</li>
                 <li data-i18n="card.l3">Certificate of completion</li>
               </ul>
               <div class="course-card__price"><span class="price">₹1,499</span> <s>₹9,999</s></div>
@@ -288,7 +288,7 @@
               <li data-i18n="p.f3">Watch any time, at your own pace</li>
               <li data-i18n="p.f4">Prompt playbooks &amp; templates</li>
               <li data-i18n="p.f5">Certificate of completion</li>
-              <li data-i18n="p.f6">1 year access</li>
+              <li data-i18n="p.f6">2 years access</li>
             </ul>
             <a href="#enroll" class="btn btn--yellow btn--lg plan__btn" data-plan="Recorded course"><span data-i18n="p.cta">Enroll now</span> <span aria-hidden="true">→</span></a>
           </article>
@@ -344,9 +344,18 @@
           <!-- Spam trap: real people never see or fill this -->
           <label class="hp" aria-hidden="true">Company<input name="company" type="text" tabindex="-1" autocomplete="off" /></label>
           <label class="consent"><input type="checkbox" name="consent" required /> <span data-i18n="f.consent">I agree to be contacted about the course by phone, WhatsApp or email.</span></label>
-          <button class="btn btn--yellow btn--lg form__submit" type="submit"><span data-i18n="f.submit" data-i18n-pay="f.submitPay">Enroll now</span> <span aria-hidden="true">→</span></button>
-          <!-- Shown only when online payment is on (js/main.js) -->
-          <button class="form__ask" type="submit" data-ask hidden data-i18n="f.ask">I have questions first: call me back</button>
+          <!-- Two ways: enroll and pay, or only enquire. The second one shows when online payment is on (js/main.js) -->
+          <div class="form__actions" data-actions>
+            <div class="form__action">
+              <button class="btn btn--yellow btn--lg form__submit" type="submit" data-pay aria-describedby="pay-hint"><span data-i18n="f.submit" data-i18n-pay="f.submitPay">Enroll now</span> <span aria-hidden="true">→</span></button>
+              <p class="form__hint" id="pay-hint" data-ask-only hidden data-i18n="f.payHint">Ready to join? Pay online and get your course login.</p>
+            </div>
+            <div class="form__action" data-ask-only hidden>
+              <button class="btn btn--lg form__submit form__submit--ask" type="submit" data-ask aria-describedby="ask-hint" data-i18n="f.ask">Enquire</button>
+              <p class="form__hint" id="ask-hint" data-i18n="f.askHint">Have questions? No payment: we call you within 24 hours.</p>
+            </div>
+          </div>
+          <p class="form__legal" data-i18n="f.legalNote" data-i18n-pay="f.legalNotePay">We use your details as described in our <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>.</p>
           <p class="form__secure" data-secure hidden data-i18n="f.secure">Secure payment by Razorpay: UPI, cards, net banking and wallets. We never see your card or UPI details.</p>
           <p class="form__msg" data-form-msg role="status" aria-live="polite"></p>
         </form>
@@ -379,7 +388,7 @@
           </details>
           <details>
             <summary data-i18n="faq.q3">How long can I watch the lessons?</summary>
-            <p data-i18n="faq.a3">You get 1 year of access. Watch the lessons any time, as often as you like, on your phone or laptop.</p>
+            <p data-i18n="faq.a3">You get 2 years of access. Watch the lessons any time, as often as you like, on your phone or laptop.</p>
           </details>
           <details>
             <summary data-i18n="faq.q4">Will I get a certificate?</summary>
@@ -429,7 +438,7 @@
         </div>
       </div>
       <nav aria-label="Course"><h4 data-i18n="f.course">Course</h4><ul><li><a href="#audience" data-i18n="nav.who">Who it's for</a></li><li><a href="#curriculum" data-i18n="nav.curriculum">Curriculum</a></li><li><a href="#pricing" data-i18n="nav.pricing">Pricing</a></li><li><a href="#faq" data-i18n="nav.faq">FAQ</a></li><li><a href="#enroll" data-i18n="cta.enroll">Enroll now</a></li></ul></nav>
-      <nav aria-label="Legal"><h4 data-i18n="f.legal">Legal</h4><ul><li><a href="#" data-i18n="f.privacy">Privacy policy</a></li><li><a href="#" data-i18n="f.terms">Terms</a></li><li><a href="#" data-i18n="f.refund">Refund policy</a></li></ul></nav>
+      <nav aria-label="Legal"><h4 data-i18n="f.legal">Legal</h4><ul><li><a href="privacy.html" data-i18n="f.privacy">Privacy policy</a></li><li><a href="terms.html" data-i18n="f.terms">Terms</a></li><li><a href="refund.html" data-i18n="f.refund">Refund policy</a></li></ul></nav>
       <div>
         <h4 data-i18n="f.contact">Contact</h4>
         <ul class="footer__contact">
@@ -452,7 +461,7 @@
   <script src="js/attribution.js?v=2" defer></script>
   <script src="js/config.js?v=13" defer></script>
   <script src="js/store.js?v=24" defer></script>
-  <script src="js/i18n.js?v=19" defer></script>
-  <script src="js/main.js?v=19" defer></script>
+  <script src="js/i18n.js?v=23" defer></script>
+  <script src="js/main.js?v=20" defer></script>
 </body>
 </html>
