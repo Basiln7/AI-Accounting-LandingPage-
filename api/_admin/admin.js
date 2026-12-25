@@ -22,6 +22,15 @@
     const d = new Date(iso);
     return isNaN(d) ? '' : d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   };
+  // "Today, 10:52 am", "Yesterday, 4:10 pm", "3 Dec, 9:15 am"; the full date shows on hover
+  const when = (iso) => {
+    const d = new Date(iso);
+    if (!iso || isNaN(d)) return el('span', { text: '–' });
+    const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const now = new Date(), ago = Math.round((day(now) - day(d)) / 864e5);
+    const date = ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+    return el('time', { datetime: d.toISOString(), title: fmtDate(iso), text: date + ', ' + d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) });
+  };
   const digits = (v) => String(v || '').replace(/[^\d]/g, '');
   const waLink = (phone) => {
     let d = digits(phone);
@@ -113,6 +122,72 @@
     if (tab.dataset.tab === 'admins') loadAdmins();
   }));
 
+  /* ---------- Lists (Enquiries and Payments): cards or a table ---------- */
+  const PAGE = 60;   // more would make the page slow; "Show more" adds the next ones
+  const savedLayout = (key) => { try { return localStorage.getItem('admin-layout-' + key) === 'table' ? 'table' : 'cards'; } catch (e) { return 'cards'; } };
+  const lists = {
+    leads: { seg: 'todo', layout: savedLayout('leads'), limit: PAGE, sort: null, draw: () => render() },
+    pays: { seg: 'all', layout: savedLayout('pays'), limit: PAGE, sort: null, draw: () => renderPayments() }
+  };
+  /** cols: [{ label, cells: (row) => [elements], sort?: (row) => value }], card: (row) => element, empty: element or text */
+  const drawList = (key, rows, cols, card, empty) => {
+    const s = lists[key];
+    $$(`[data-seg-of="${key}"]`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.seg === s.seg)));
+    $$(`[data-layout-of="${key}"]`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.layout === s.layout)));
+    const box = $(`[data-list="${key}"]`);
+    if (!rows.length) { box.replaceChildren(el('div', { class: 'list-empty' }, [typeof empty === 'string' ? el('p', { text: empty }) : empty])); return; }
+    let sorted = rows;
+    const by = s.layout === 'table' && s.sort && cols.find((c) => c.label === s.sort.label);
+    if (by) {
+      sorted = rows.map((r) => [by.sort(r), r]).sort(([a], [b]) => (typeof a === 'number' ? a - b : String(a).localeCompare(String(b))) * s.sort.dir).map(([, r]) => r);
+    }
+    const some = sorted.slice(0, s.limit);
+    let body;
+    if (s.layout === 'cards') body = el('div', { class: 'people' }, some.map(card));
+    else {
+      const head = cols.map((c) => {
+        const on = by === c;
+        const th = el('th', { scope: 'col', ...(on ? { 'aria-sort': s.sort.dir > 0 ? 'ascending' : 'descending' } : {}) });
+        if (!c.sort) { th.append(el('span', { class: c.hideLabel ? 'sr-only' : '', text: c.label })); return th; }
+        const b = el('button', { type: 'button', title: 'Sort by ' + c.label.toLowerCase(), text: c.label + (on ? (s.sort.dir > 0 ? ' ↑' : ' ↓') : ' ↕') });
+        b.addEventListener('click', () => {
+          s.sort = { label: c.label, dir: on ? -s.sort.dir : c.first || 1 };
+          s.draw();
+          const again = [...box.querySelectorAll('th button')].find((x) => x.textContent.startsWith(c.label));
+          if (again) again.focus();
+        });
+        th.append(b);
+        return th;
+      });
+      body = el('div', { class: 'dt-wrap', tabindex: '0', role: 'region', 'aria-label': 'Table, scroll sideways for more' }, [el('table', { class: 'dt' }, [
+        el('thead', {}, [el('tr', {}, head)]),
+        el('tbody', {}, some.map((r) => el('tr', {}, cols.map((c) => el('td', c.cls ? { class: c.cls } : {}, c.cells(r))))))
+      ])]);
+    }
+    const left = sorted.length - some.length;
+    const more = left > 0 ? el('button', { class: 'btn btn--sm more', type: 'button', text: `Show more (${left} left)` }) : null;
+    if (more) more.addEventListener('click', () => { s.limit += PAGE; s.draw(); });
+    const x = box.querySelector('.dt-wrap')?.scrollLeft || 0;   // stay where they were in a wide table
+    box.replaceChildren(body, ...(more ? [more] : []));
+    if (x && s.layout === 'table') body.scrollLeft = x;
+  };
+  $$('[data-seg-of]').forEach((b) => b.addEventListener('click', () => { const s = lists[b.dataset.segOf]; s.seg = b.dataset.seg; s.limit = PAGE; s.draw(); }));
+  $$('[data-layout-of]').forEach((b) => b.addEventListener('click', () => {
+    const key = b.dataset.layoutOf;
+    lists[key].layout = b.dataset.layout;
+    try { localStorage.setItem('admin-layout-' + key, b.dataset.layout); } catch (e) { /* private mode */ }
+    lists[key].draw();
+  }));
+  const setTile = (key, seg, value, note) => {
+    const t = $(`[data-seg-of="${key}"][data-seg="${seg}"]`);
+    t.querySelector('strong').textContent = value;
+    if (note !== undefined) t.querySelector('small').textContent = note;
+  };
+  const telLink = (phone, props = {}) => el('a', { href: 'tel:' + String(phone).replace(/[^\d+]/g, ''), text: phone, ...props });
+  const mailLink = (email) => (email ? el('a', { href: 'mailto:' + email, text: email }) : null);
+  const waButton = (phone, name) => el('a', { class: 'btn btn--sm', href: waLink(phone), target: '_blank', rel: 'noopener', 'aria-label': 'WhatsApp ' + name, text: 'WhatsApp' });
+  const line = (text) => (text ? el('span', { class: 'cell-sub', text }) : null);
+
   /* ---------- Attribution helpers ---------- */
   const lastTouch = (l) => (l.attribution && l.attribution.last_touch) || null;
   const firstTouch = (l) => (l.attribution && l.attribution.first_touch) || null;
@@ -144,22 +219,25 @@
     const open = payGroup(p) === 'open';
     return el('div', {}, [
       payPill(p, open ? 'Not paid' : p.status === 'paid' ? 'Paid ' + money(p) : PAY_LABEL[p.status]),
-      el('span', { class: 'result__why', text: open ? p.last_error || 'Started ' + fmtDate(p.created_at) : p.status === 'paid' && p.amount_refunded ? rupees(p.amount_refunded) + ' refunded' : fmtDate(p.paid_at) })
+      line(open ? p.last_error || 'Started, did not finish' : p.amount_refunded ? rupees(p.amount_refunded) + ' refunded' : '')
     ]);
   };
 
   /* ---------- Enquiries ---------- */
-  const filtered = () => {
+  // Purchased: enrolled by the team or by a payment. Someone refunded has purchased too: they are not a new lead.
+  const bought = (l) => l.status === 'enrolled' || (l.payments || []).some((p) => p.status === 'paid' || p.status === 'refunded');
+  const startedOnly = (l) => { const p = mainPayment(l); return !bought(l) && !!p && payGroup(p) === 'open'; };
+  const LEAD_SEG = { todo: (l) => !bought(l), new: (l) => !bought(l) && l.status === 'new', started: startedOnly, bought, all: () => true };
+  const filtered = (seg = lists.leads.seg) => {
     const q = $('[data-search]').value.trim().toLowerCase();
     const st = $('[data-filter-status]').value;
     const pl = $('[data-filter-plan]').value;
     const ch = $('[data-filter-channel]').value;
-    const py = $('[data-filter-pay]').value;
     return leads.filter((l) => {
+      if (!LEAD_SEG[seg](l)) return false;
       if (st && l.status !== st) return false;
       if (pl && l.plan !== pl) return false;
       if (ch && channelOf(l) !== ch) return false;
-      if (py) { const p = mainPayment(l); if ((p ? payGroup(p) : 'none') !== py) return false; }
       if (!q) return true;
       return [l.name, l.phone, l.email, l.city, l.message, l.profile, l.source, touchDetail(lastTouch(l)), touchDetail(firstTouch(l)), ...(l.payments || []).map((p) => p.payment_id)]
         .some((v) => String(v || '').toLowerCase().includes(q));
@@ -188,53 +266,62 @@
     return s;
   };
 
+  const lastSeen = (l) => l.last_submitted_at || l.created_at;
+  const leadName = (l) => {
+    const b = el('button', { class: 'link', text: l.name || '(no name)', type: 'button', title: 'Open details' });
+    b.addEventListener('click', () => openLead(l));
+    return el('div', {}, [b, l.submission_count > 1 ? el('span', { class: 'repeat', text: '×' + l.submission_count, title: `Sent the form ${l.submission_count} times (merged by phone number)` }) : null]);
+  };
+  const channelChip = (l) => el('span', { class: 'chan chan--' + channelOf(l).toLowerCase().replace(/[^a-z]+/g, '-'), text: channelOf(l) });
+  const detailsButton = (l) => {
+    const b = el('button', { class: 'btn btn--sm', type: 'button', 'aria-label': 'Details of ' + l.name, text: 'Details' });
+    b.addEventListener('click', () => openLead(l));
+    return b;
+  };
+  const LEAD_COLS = [
+    { label: 'Name', sort: (l) => (l.name || '').toLowerCase(), cells: (l) => [leadName(l), line([l.city, l.profile].filter(Boolean).join(' · '))] },
+    { label: 'Contact', cls: 'nowrap', cells: (l) => [telLink(l.phone), el('span', { class: 'cell-sub' }, [mailLink(l.email)])] },
+    { label: 'Enquired', cls: 'nowrap', first: -1, sort: (l) => new Date(lastSeen(l)).getTime(), cells: (l) => [when(lastSeen(l))] },
+    { label: 'Course', cls: 'nowrap', sort: (l) => l.plan || '', cells: (l) => [el('span', { text: l.plan || '–' }), line(l.language)] },
+    { label: 'Source', sort: channelOf, cells: (l) => [channelChip(l), line(touchDetail(lastTouch(l)))] },
+    { label: 'Payment', sort: (l) => { const p = mainPayment(l); return p ? PAY_LABEL[p.status] : 'zz'; }, cells: (l) => [paymentCell(l)] },
+    { label: 'Status', sort: (l) => STATUS_LABEL[l.status] || '', cells: (l) => [statusSelect(l)] },
+    { label: 'Actions', hideLabel: true, cells: (l) => [el('div', { class: 'dt__actions' }, [waButton(l.phone, l.name), detailsButton(l)])] }
+  ];
+  const leadCard = (l) => {
+    const about = [l.plan, l.city, l.profile].filter(Boolean).join(' · ');
+    return el('article', { class: 'person' }, [
+      el('header', {}, [el('h3', {}, [leadName(l)]), when(lastSeen(l))]),
+      el('p', { class: 'person__contact' }, [telLink(l.phone), mailLink(l.email)]),
+      about ? el('p', { class: 'person__about', text: about }) : null,
+      l.message ? el('p', { class: 'person__quote', text: l.message }) : null,
+      l.notes ? el('p', { class: 'person__note', text: 'Note: ' + l.notes }) : null,
+      el('div', { class: 'person__tags' }, [channelChip(l), mainPayment(l) ? paymentCell(l) : null]),
+      el('footer', {}, [statusSelect(l), waButton(l.phone, l.name), detailsButton(l)])
+    ]);
+  };
+
   const render = () => {
     const rows = filtered();
-    const tbody = $('[data-rows]');
-    tbody.replaceChildren(...rows.map((l) => {
-      const tr = el('tr', {}, [
-        el('td', { class: 'nowrap', text: fmtDate(l.last_submitted_at || l.created_at) }),
-        el('td', {}, [el('div', {}, [
-          el('button', { class: 'link', text: l.name || '(no name)', type: 'button' }),
-          l.submission_count > 1 ? el('span', { class: 'repeat', text: '×' + l.submission_count, title: `Sent the form ${l.submission_count} times (merged by phone number)` }) : null
-        ])]),
-        el('td', { class: 'nowrap' }, [el('a', { href: 'tel:' + String(l.phone).replace(/[^\d+]/g, ''), text: l.phone })]),
-        el('td', {}, [l.email ? el('a', { href: 'mailto:' + l.email, text: l.email }) : null]),
-        el('td', { text: l.city || '' }),
-        el('td', { text: l.profile || '' }),
-        el('td', { text: l.plan || '' }),
-        el('td', {}, [el('div', {}, [
-          el('span', { class: 'chan chan--' + channelOf(l).toLowerCase().replace(/[^a-z]+/g, '-'), text: channelOf(l) }),
-          touchDetail(lastTouch(l)) ? el('span', { class: 'result__why', text: touchDetail(lastTouch(l)) }) : null
-        ])]),
-        el('td', { text: l.language || '' }),
-        el('td', {}, [paymentCell(l)]),
-        el('td', {}, [statusSelect(l)]),
-        el('td', { class: 'nowrap' }, [
-          el('a', { class: 'icon-btn', href: waLink(l.phone), target: '_blank', rel: 'noopener', title: 'WhatsApp', 'aria-label': 'WhatsApp ' + l.name, text: '💬' }),
-          el('button', { class: 'icon-btn', type: 'button', title: 'View details', 'aria-label': 'View ' + l.name, text: '👁' })
-        ])
-      ]);
-      // Labels let the phone layout show each cell as "Label: value"
-      ['Last enquiry', 'Name', 'Phone', 'Email', 'City', 'Profile', 'Plan', 'Source', 'Language', 'Payment', 'Status', 'Actions']
-        .forEach((label, i) => tr.children[i].setAttribute('data-label', label));
-      tr.querySelectorAll('button.link, button.icon-btn').forEach((b) => b.addEventListener('click', () => openLead(l)));
-      return tr;
-    }));
-    const empty = $('[data-empty]');
-    empty.hidden = rows.length > 0;
-    empty.textContent = leads.length
-      ? 'No enquiries match your search or filters.'
-      : "No enquiries yet. When someone fills the form on the website, they'll appear here.";
-    $('[data-count]').textContent = leads.length ? `Showing ${rows.length} of ${leads.length}` : '';
+    // Nothing here, but found among the others (e.g. searching for a student who has purchased): offer to go there
+    let empty = !leads.length ? "No enquiries yet. When someone fills the form on the website, they'll appear here."
+      : lists.leads.seg === 'started' ? 'Nobody stopped half-way through paying.' : lists.leads.seg === 'new' ? 'No new enquiries. You have contacted everyone.' : 'Nobody matches your search or filters.';
+    const elsewhere = rows.length || lists.leads.seg === 'all' || !$('[data-search]').value.trim() ? 0 : filtered('all').length;
+    if (elsewhere) {
+      const b = el('button', { class: 'btn btn--sm btn--yellow', type: 'button', text: `Show ${elsewhere} found under Everyone` });
+      b.addEventListener('click', () => { lists.leads.seg = 'all'; render(); });
+      empty = el('div', {}, [el('p', { text: 'No match in this group.' }), b]);
+    }
+    drawList('leads', rows, LEAD_COLS, leadCard, empty);
+    const inSeg = leads.filter(LEAD_SEG[lists.leads.seg]).length;
+    $('[data-count]').textContent = leads.length && rows.length !== inSeg ? `${rows.length} of ${inSeg} match your search or filters` : '';
 
     const weekAgo = Date.now() - 7 * 864e5;
     const n = (f) => leads.filter(f).length;
-    $('[data-stat="total"]').textContent = leads.length;
-    $('[data-stat="new"]').textContent = n((l) => l.status === 'new');
-    $('[data-stat="week"]').textContent = n((l) => new Date(l.last_submitted_at || l.created_at) >= weekAgo);
-    $('[data-stat="enrolled"]').textContent = n((l) => l.status === 'enrolled');
-    $('[data-new-count]').textContent = n((l) => l.status === 'new');
+    Object.keys(LEAD_SEG).forEach((k) => setTile('leads', k, n(LEAD_SEG[k])));
+    setTile('leads', 'all', leads.length, n((l) => new Date(lastSeen(l)) >= weekAgo) + ' in the last 7 days');
+    setTile('leads', 'todo', n(LEAD_SEG.todo), 'to follow up');
+    $('[data-new-count]').textContent = n(LEAD_SEG.new);
   };
 
   const loadLeads = async () => {
@@ -251,13 +338,14 @@
   const setStatus = async (lead, status) => {
     try {
       await Store.updateLead(lead.id, { status });
+      const before = bought(lead);
       lead.status = status;
       render();
-      toast('Status updated');
+      toast(bought(lead) === before ? 'Status updated' : before ? 'Moved to Not purchased' : 'Enrolled: moved to Purchased');
     } catch (err) { toast('Could not update: ' + err.message, true); render(); }
   };
 
-  ['[data-search]', '[data-filter-status]', '[data-filter-pay]', '[data-filter-plan]', '[data-filter-channel]'].forEach((s) => $(s).addEventListener('input', render));
+  ['[data-search]', '[data-filter-status]', '[data-filter-plan]', '[data-filter-channel]'].forEach((s) => $(s).addEventListener('input', () => { lists.leads.limit = PAGE; render(); }));
   $('[data-refresh]').addEventListener('click', async () => { await loadLeads(); toast('Refreshed'); });
 
   /* CSV export (opens in Excel). Cells starting with = + - @ are prefixed so Excel won't run them as formulas. */
@@ -366,11 +454,59 @@
   /* ---------- Payments (Razorpay) ---------- */
   let pays = [];
   let paySetup = {};
-  const payRows = () => {
+  // Once real money is used, test payments are out of the way unless asked for, and never added to it
+  const moneyMode = () => (paySetup.mode === 'live' || pays.some((p) => p.mode === 'live') ? 'live' : 'test');
+  const paysShown = () => pays.filter((p) => p.mode === moneyMode() || $('[data-pay-tests]').checked);
+  const payRows = (seg = lists.pays.seg) => {
     const q = $('[data-pay-search]').value.trim().toLowerCase();
-    const f = $('[data-pay-filter]').value;
-    return pays.filter((p) => (!f || payGroup(p) === f) && (!q || [p.customer.name, p.customer.phone, p.customer.email, p.payment_id, p.order_id].some((v) => String(v || '').toLowerCase().includes(q))));
+    return paysShown().filter((p) => (seg === 'all' || payGroup(p) === seg) && (!q || [p.customer.name, p.customer.phone, p.customer.email, p.payment_id, p.order_id].some((v) => String(v || '').toLowerCase().includes(q))));
   };
+  const checkButton = (p) => {
+    if (!(payGroup(p) === 'open' || (p.status === 'paid' && !p.enrolled))) return null;
+    const check = el('button', { class: 'btn btn--sm btn--yellow', type: 'button', text: 'Check now', title: 'Ask Razorpay whether this was paid' });
+    check.addEventListener('click', async () => {
+      check.disabled = true;
+      try {
+        const r = await Store.payments.check(p.id);
+        Object.assign(p, r.payment);
+        toast(r.payment.status === 'paid' ? 'Paid: the student is enrolled' : 'Razorpay says: not paid');
+        await loadLeads();
+        renderPayments();
+      } catch (err) { toast(err.message, true); check.disabled = false; }
+    });
+    return check;
+  };
+  const payName = (p) => {
+    const lead = leads.find((l) => l.id === p.lead_id);
+    if (!lead) return el('span', { text: p.customer.name || '(no name)' });
+    const b = el('button', { class: 'link', type: 'button', title: 'Open details', text: p.customer.name || '(no name)' });
+    b.addEventListener('click', () => openLead(lead));
+    return b;
+  };
+  const payLink = (p, text) => (p.payment_id ? el('a', { href: 'https://dashboard.razorpay.com/app/payments/' + encodeURIComponent(p.payment_id), target: '_blank', rel: 'noopener', title: 'Open in Razorpay', text: text || p.payment_id }) : null);
+  const payReason = (p) => (payGroup(p) === 'open' ? p.last_error || 'Started, did not finish'
+    : p.status === 'review' ? `Course price is ${rupees(p.price)}` : p.status === 'paid' && !p.enrolled ? 'Enrolling, please wait' : p.amount_refunded ? rupees(p.amount_refunded) + ' refunded' : '');
+  const payMethod = (p) => PAY_METHOD[p.method] || p.method || '';
+  const PAY_COLS = [
+    { label: 'Date', cls: 'nowrap', first: -1, sort: (p) => new Date(p.paid_at || p.created_at).getTime(), cells: (p) => [when(p.paid_at || p.created_at)] },
+    { label: 'Name', sort: (p) => (p.customer.name || '').toLowerCase(), cells: (p) => [payName(p)] },
+    { label: 'Contact', cls: 'nowrap', cells: (p) => [telLink(p.customer.phone), el('span', { class: 'cell-sub' }, [mailLink(p.customer.email)])] },
+    { label: 'Amount', cls: 'nowrap num', first: -1, sort: (p) => p.amount, cells: (p) => [el('strong', { text: money(p) })] },
+    { label: 'Status', sort: (p) => PAY_LABEL[p.status], cells: (p) => [payPill(p), line(payReason(p))] },
+    { label: 'Method', sort: payMethod, cls: 'nowrap', cells: (p) => [el('span', { text: payMethod(p) || '–' })] },
+    { label: 'Payment ID', cls: 'nowrap', cells: (p) => [payLink(p) || el('span', { text: '–' })] },
+    { label: 'Actions', hideLabel: true, cells: (p) => [el('div', { class: 'dt__actions' }, [checkButton(p), payGroup(p) === 'open' ? waButton(p.customer.phone, p.customer.name) : null])] }
+  ];
+  const payCard = (p) => el('article', { class: 'person person--pay person--' + payGroup(p) }, [
+    el('header', {}, [el('strong', { class: 'person__money', text: money(p) }), payPill(p)]),
+    el('h3', {}, [payName(p)]),
+    el('p', { class: 'person__contact' }, [telLink(p.customer.phone), mailLink(p.customer.email)]),
+    payReason(p) ? el('p', { class: 'person__note', text: payReason(p) }) : null,
+    el('p', { class: 'person__about' }, [when(p.paid_at || p.created_at), payMethod(p) ? el('span', { text: ' · ' + payMethod(p) }) : null]),
+    p.payment_id ? el('p', { class: 'person__id', text: p.payment_id }) : null,
+    el('footer', {}, [checkButton(p), payGroup(p) === 'open' ? waButton(p.customer.phone, p.customer.name) : null,
+      p.payment_id ? Object.assign(payLink(p, 'Open in Razorpay ↗'), { className: 'btn btn--sm' }) : null])
+  ]);
   const renderPayments = () => {
     const s = paySetup;
     const box = $('[data-pay-setup]');
@@ -380,52 +516,31 @@
       : (s.mode === 'test' ? 'TEST mode, no real money' : 'Live') + `: the website takes ${s.price} per student.`
         + (!s.webhook_secret ? ` The webhook is not set up yet. In Razorpay add: ${s.webhook_url}`
           : s.last_webhook_at ? ` Last message from Razorpay: ${fmtDate(s.last_webhook_at)}.` : ` No message from Razorpay yet. Webhook address: ${s.webhook_url}`);
-    // Only the mode in use is counted: test payments never add up with real money
-    const live = pays.filter((p) => p.mode === (s.mode || 'live'));
-    const got = live.filter((p) => p.status === 'paid' || p.status === 'refunded');
-    const back = got.reduce((n, p) => n + p.amount_refunded, 0);
-    $('[data-pay-stat="received"]').textContent = rupees(got.reduce((n, p) => n + p.amount, 0) - back);
-    $('[data-pay-stat="count"]').textContent = got.length;
-    $('[data-pay-stat="open"]').textContent = live.filter((p) => payGroup(p) === 'open' && Date.now() - new Date(p.created_at) < 7 * 864e5).length;
-    $('[data-pay-stat="refunded"]').textContent = rupees(back);
+    const mode = moneyMode(), tests = pays.filter((p) => p.mode !== mode).length;
+    $('[data-pay-tests-wrap]').hidden = !tests;
+    $('[data-pay-tests-wrap] span').textContent = `Show test payments (${tests})`;
+    const shown = paysShown(), real = pays.filter((p) => p.mode === mode);
+    const count = (g) => shown.filter((p) => payGroup(p) === g).length;
+    const back = real.reduce((n, p) => n + p.amount_refunded, 0);
+    const got = real.filter((p) => p.status === 'paid' || p.status === 'refunded').reduce((n, p) => n + p.amount, 0);
+    setTile('pays', 'all', shown.length, rupees(got - back) + ' kept after refunds');
+    setTile('pays', 'paid', count('paid'), rupees(real.filter((p) => p.status === 'paid').reduce((n, p) => n + p.amount, 0)) + ' received');
+    setTile('pays', 'open', count('open'));
+    setTile('pays', 'review', count('review'));
+    setTile('pays', 'refunded', count('refunded'), rupees(back) + ' paid back');
 
     const rows = payRows();
-    $('[data-pay-rows]').replaceChildren(...rows.map((p) => {
-      const lead = leads.find((l) => l.id === p.lead_id);
-      const open = payGroup(p) === 'open';
-      const check = open || (p.status === 'paid' && !p.enrolled) ? el('button', { class: 'btn btn--sm', type: 'button', text: 'Check now', title: 'Ask Razorpay whether this was paid' }) : null;
-      if (check) check.addEventListener('click', async () => {
-        check.disabled = true;
-        try {
-          const r = await Store.payments.check(p.id);
-          Object.assign(p, r.payment);
-          toast(r.payment.status === 'paid' ? 'Paid: the student is enrolled' : 'Razorpay says: not paid');
-          await loadLeads();
-          renderPayments();
-        } catch (err) { toast(err.message, true); check.disabled = false; }
-      });
-      const name = lead ? el('button', { class: 'link', type: 'button', text: p.customer.name || '(no name)' }) : el('span', { text: p.customer.name || '(no name)' });
-      if (lead) name.addEventListener('click', () => openLead(lead));
-      const cells = [
-        ['Date', [el('span', { text: fmtDate(p.paid_at || p.created_at) })], 'nowrap'],
-        ['Name', [name]],
-        ['Phone', [el('a', { href: 'tel:' + String(p.customer.phone).replace(/[^\d+]/g, ''), text: p.customer.phone })], 'nowrap'],
-        ['Email', [el('a', { href: 'mailto:' + p.customer.email, text: p.customer.email })]],
-        ['Amount', [el('div', {}, [el('span', { text: money(p) }), p.amount_refunded ? el('span', { class: 'result__why', text: rupees(p.amount_refunded) + ' refunded' }) : null])], 'nowrap'],
-        ['Method', [el('span', { text: PAY_METHOD[p.method] || p.method })]],
-        ['Status', [el('div', {}, [
-          payPill(p),
-          open && p.last_error ? el('span', { class: 'result__why', text: p.last_error }) : null,
-          p.status === 'paid' && !p.enrolled ? el('span', { class: 'result__why', text: 'Enrolling, please wait' }) : null
-        ])]],
-        ['Payment ID', [p.payment_id ? el('a', { href: 'https://dashboard.razorpay.com/app/payments/' + encodeURIComponent(p.payment_id), target: '_blank', rel: 'noopener', text: p.payment_id }) : el('span', { class: 'muted', text: '–' })], 'nowrap'],
-        ['Actions', [check], 'nowrap']
-      ];
-      return el('tr', {}, cells.map(([label, kids, cls]) => el('td', { 'data-label': label, ...(cls ? { class: cls } : {}) }, kids)));
-    }));
-    const empty = $('[data-pay-empty]');
-    empty.hidden = rows.length > 0;
-    empty.textContent = pays.length ? 'No payments match your search or filter.' : 'No payments yet. When someone pays on the website, it shows here.';
+    const inSeg = shown.filter((p) => lists.pays.seg === 'all' || payGroup(p) === lists.pays.seg).length;
+    let empty = !pays.length ? 'No payments yet. When someone pays on the website, it shows here.'
+      : inSeg ? 'No payment matches your search.' : { review: 'Nothing needs a check.', refunded: 'No refunds.', open: 'Nobody stopped half-way through paying.' }[lists.pays.seg] || 'No payments here.';
+    const elsewhere = !rows.length && lists.pays.seg !== 'all' && $('[data-pay-search]').value.trim() ? payRows('all').length : 0;
+    if (elsewhere) {
+      const b = el('button', { class: 'btn btn--sm btn--yellow', type: 'button', text: `Show ${elsewhere} found under All transactions` });
+      b.addEventListener('click', () => { lists.pays.seg = 'all'; renderPayments(); });
+      empty = el('div', {}, [el('p', { text: 'No match in this group.' }), b]);
+    }
+    drawList('pays', rows, PAY_COLS, payCard, empty);
+    $('[data-pay-count]').textContent = rows.length !== inSeg ? `${rows.length} of ${inSeg} match your search` : '';
   };
   const loadPayments = async () => {
     try {
@@ -434,7 +549,7 @@
       renderPayments();
     } catch (err) { toast('Could not load payments: ' + err.message, true); }
   };
-  ['[data-pay-search]', '[data-pay-filter]'].forEach((s) => $(s).addEventListener('input', renderPayments));
+  ['[data-pay-search]', '[data-pay-tests]'].forEach((s) => $(s).addEventListener('input', () => { lists.pays.limit = PAGE; renderPayments(); }));
   $('[data-pay-refresh]').addEventListener('click', async () => { await loadPayments(); toast('Refreshed'); });
   $('[data-pay-export]').addEventListener('click', () => {
     const rows = payRows();

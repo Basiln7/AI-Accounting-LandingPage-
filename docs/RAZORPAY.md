@@ -156,10 +156,12 @@ The website itself can't send money, on purpose: someone who steals an admin pas
 
 | Place | What it shows | Who sees it |
 |---|---|---|
-| **Enquiries** | A **Payment** column next to each person: *Paid ₹1,499*, *Not paid* with the reason, *Refunded*, or – (never tried). Click the name to see every try | Everyone who can log in |
+| **Enquiries** | Opens on people who have **not purchased**, with any payment they started. Paying (or marking someone *Enrolled*) moves them to **Purchased**. Click a name to see every try | Everyone who can log in |
 | **Payments** | All payments together, totals, set-up status, *Check now* | Admins only |
 
-**Who to call first:** in **Enquiries** choose **Started, not paid**. They filled in the form but didn't finish paying: these are your warmest leads.
+Both have a **Cards / Table** switch. In the table, click a column title to sort.
+
+**Who to call first:** in **Enquiries** press **Started, not paid**. They filled in the form but didn't finish paying: these are your warmest leads.
 
 **Disputes (chargebacks):** a student can ask their bank to take the money back. The site doesn't show these. Look in Razorpay →
 **Disputes** and answer before the date shown there; if you lose, Razorpay takes the amount from your account.
