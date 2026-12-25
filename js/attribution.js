@@ -25,7 +25,7 @@
   try {
     if (document.referrer) {
       var r = new URL(document.referrer);
-      if (r.host !== location.host) {
+      if (r.host !== location.host && !params.has('order')) {   // ?order= : back from paying, not a new visit
         touch.referrer = r.origin + r.pathname; // never the query string: it can hold personal data
         external = true;
       }

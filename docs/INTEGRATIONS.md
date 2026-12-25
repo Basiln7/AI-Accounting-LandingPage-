@@ -31,8 +31,10 @@ The website doesn't talk to each tool in its own special way. It announces **eve
 |---|---|---|
 | `lead.created` | Someone sends the enquiry form | Create a lead in the CRM; notify the sales team |
 | `lead.updated` | Status or notes change in the admin panel | Keep the CRM lead's stage in sync |
-| `student.enrolled` | An enquiry is marked **Enrolled** (later also: online payment received) | **Create the student's LMS account and enrol them in the course** |
+| `student.enrolled` | An enquiry is marked **Enrolled** (by your team, your CRM, or an online payment: then `enrolled_via` is `payment`) | **Create the student's LMS account and enrol them in the course** |
 | `lead.deleted` | An enquiry is deleted | Delete or anonymise the CRM copy (privacy) |
+| `payment.succeeded` | Someone paid online (Razorpay, see [RAZORPAY.md](RAZORPAY.md)) | Record the sale. `data.payment` has the amount in paise and the payment ID |
+| `payment.refunded` | A payment was refunded, fully or partly | Record it; remove access if you want to |
 | `test.ping` | "Send test" button | Check that the connection works |
 
 Each destination picks the events it wants. For example, an LMS might take only `student.enrolled`, while a CRM takes all four.
@@ -214,7 +216,6 @@ The parts below aren't built yet. The event layer is designed so each one plugs 
 
 | Future feature | How it fits |
 |---|---|
-| **Online payment** (e.g. Razorpay) | A new `/api/payments` endpoint verifies the payment provider's webhook, marks the lead Enrolled and emits `payment.succeeded` plus the existing `student.enrolled` (with `enrolled_via: "payment"`). The LMS recipe keeps working unchanged. |
 | **Student sign-up on the website** | Emit `student.signed_up`. Someone who signs up but doesn't pay is still a `lead.created` for the CRM. Keep logins in **one** place: prefer the LMS's own login, or single sign-on, over a second password store on the website. |
 | **Built-in connectors** | Destinations already have a `type` (`webhook` today). A `hubspot` or `zoho` type can be added in `api/_lib/events.js` with its own sender, reusing the same outbox, retries and delivery log. |
 | **More events** | Add the name and description to `EVENT_TYPES` in `api/_lib/events.js` and call `emit()` where it happens. It then appears automatically as a checkbox in the admin panel. |

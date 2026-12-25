@@ -6,6 +6,7 @@
 // a known plan name. Phone numbers are shown masked. Sending limits live in mail.js.
 import { renderEmail } from './mail-template.js';
 import { EMAIL_RE } from './core.js';
+import { inr } from './razorpay.js';
 
 export const STUDENT_KEYS = {
   student_thanks: 'Thank-you email to the person who enquired (if they gave an email)',
@@ -116,7 +117,12 @@ export function welcomeMail(lead, site = {}, opts = {}) {
       ['Course', 'AI for Accountants'],
       ['Plan', plan],
       ['Preferred language', ['Malayalam', 'English', 'Both'].includes(lead.language) ? (lead.language === 'Both' ? 'Malayalam and English' : lead.language) : ''],
-      ['Access', '1 year']
+      ['Access', '1 year'],
+      ...(opts.payment ? [
+        ['Paid', inr(opts.payment.amount)],
+        ['Paid on', new Date(opts.payment.paid_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' })],
+        ['Payment ID', opts.payment.payment_id]
+      ] : [])
     ],
     buttons: [
       c.wa ? { href: waLink(c.wa, `Hi, I just enrolled in AI for Accountants${name ? '. My name is ' + name : ''}.`), label: 'Message us on WhatsApp', tone: 'yellow' } : null,

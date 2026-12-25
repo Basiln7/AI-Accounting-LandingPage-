@@ -6,6 +6,7 @@ import { waitUntil } from '@vercel/functions';
 import { db, HttpError, EMAIL_RE, normEmail } from './core.js';
 import { encryptSecret, decryptSecret } from './events.js';
 import { renderEmail } from './mail-template.js';
+import { inr } from './razorpay.js';
 import { STUDENT_KEYS, DEFAULT_STUDENT, DEFAULT_REPLY_TIME, thanksMail, welcomeMail } from './student-mail.js';
 import { ObjectId } from 'mongodb';
 
@@ -151,6 +152,7 @@ export const MAIL_KINDS = {
   team_new_lead: 'Team: new enquiry',
   team_repeat_lead: 'Team: enquiry again',
   team_enrolled: 'Team: enrolled',
+  team_payment: 'Team: payment',
   student_thanks: 'Student: thank-you',
   student_welcome: 'Student: welcome',
   test: 'Test email',
@@ -208,7 +210,7 @@ export async function sendMail(s, { to, subject, text, html, replyTo, attachment
 const digits = (v) => String(v || '').replace(/\D/g, '');
 
 /** The email for an enquiry event. `siteUrl` is the website saved with the SMTP settings. */
-export function leadMail(kind, lead, siteUrl) {
+export function leadMail(kind, lead, siteUrl, { payment, paying } = {}) {
   const name = String(lead.name || 'Someone').trim();
   const plan = lead.plan ? ' (' + lead.plan + ')' : '';
   const content = {
@@ -228,11 +230,17 @@ export function leadMail(kind, lead, siteUrl) {
       note: 'If an LMS is connected in Integrations, their account is created there too.'
     }
   }[kind];
+  if (paying) content.note = 'They chose to pay online. When the payment succeeds you get a "Paid and enrolled" email. If none comes within half an hour, call them: they may be stuck at the payment.';
+  if (payment) Object.assign(content, {
+    subject: `Paid and enrolled: ${name}${plan}`, badge: 'Paid online',
+    intro: `paid ${inr(payment.amount)} on the website and is now enrolled.${payment.mode === 'test' ? ' This was a TEST payment: no real money.' : ''}`
+  });
   const phone = digits(lead.phone_e164 || lead.phone);
   const { html, text, attachments } = renderEmail({
     preheader: `${name}${plan} · ${lead.phone || ''}${lead.city ? ' · ' + lead.city : ''}`,
     badge: content.badge, title: content.title, intro: `${name} ${content.intro}`,
     rows: [
+      ...(payment ? [['Paid', inr(payment.amount) + (payment.method ? ' by ' + payment.method : '')], ['Payment ID', payment.payment_id]] : []),
       ['Phone', lead.phone], ['Email', lead.email], ['City', lead.city], ['Profile', lead.profile],
       ['Plan', lead.plan], ['Language', lead.language], ['Came from', lead.source || lead.channel],
       ['Enquiries', lead.submission_count > 1 ? String(lead.submission_count) : '']
@@ -248,6 +256,38 @@ export function leadMail(kind, lead, siteUrl) {
     footer: 'You get this because your address is in Admin → Site settings → Email notifications.'
   });
   return { subject: content.subject, text, html, attachments, replyTo: lead.email };
+}
+
+/** Payments the team must know about or act on, where no "enrolled" email goes out. */
+export function paymentMail(kind, p, customer, siteUrl) {
+  const name = String(customer.name || 'Someone').trim();
+  const c = {
+    paid: { subject: `Payment received: ${name}`, badge: 'Paid online', intro: `paid ${inr(p.amount)}. They were already marked Enrolled, so no welcome email was sent.`, note: 'Nothing to do if they already have access to the lessons.' },
+    twice: { subject: `Paid twice: ${name}`, badge: 'Check this payment', intro: `paid ${inr(p.amount)}, but had already paid before.`, note: 'If it was a mistake, refund one of the payments in the Razorpay dashboard: Transactions → Payments.' },
+    review: { subject: `Check a payment: ${name}`, badge: 'Check this payment', intro: `paid ${p.currency === 'INR' ? inr(p.amount) : p.amount / 100 + ' ' + p.currency}, which is not the course price. They were NOT enrolled.`, note: 'Look at the payment in the Razorpay dashboard. Then refund it, or mark the person Enrolled in the admin panel.' },
+    refunded: { subject: `Refunded: ${name}`, badge: 'Refund', intro: `got ${inr(p.amount_refunded)} back.`, note: 'Their status and their access to the lessons did not change. If they should lose access, change it in the LMS and in Enquiries.' }
+  }[kind];
+  const { html, text, attachments } = renderEmail({
+    preheader: `${name} · ${inr(p.amount)}`, badge: c.badge, title: name, intro: `${name} ${c.intro}${p.mode === 'test' ? ' This was a TEST payment: no real money.' : ''}`,
+    rows: [['Payment ID', p.payment_id], ['Order ID', p.order_id], ['Phone', customer.phone], ['Email', customer.email]],
+    note: c.note, siteUrl,
+    footer: 'You get this because your address is in Admin → Site settings → Email notifications.'
+  });
+  return { subject: c.subject, text, html, attachments, replyTo: customer.email };
+}
+
+/** Never throws, runs after the answer. Always sent when emails are on: it is about money. */
+export function notifyPayment(kind, payment, customer) {
+  const work = (async () => {
+    const s = await smtpDoc();
+    if (!s || !s.enabled || !s.host || !s.from_email || !(s.notify_to || []).length) return;
+    try {
+      await sendMail(s, { to: s.notify_to, ...paymentMail(kind, payment, customer, s.site_url) }, { kind: 'team_payment' });
+      await record(true);
+    } catch (e) { console.error('[mail] payment notification failed:', e.message); await record(false, e.message); }
+  })().catch((e) => console.error('[mail]', e.message));
+  try { waitUntil(work); } catch { /* outside Vercel the promise simply runs on */ }
+  return work;
 }
 
 /** The "Send test email" message. */
@@ -281,18 +321,19 @@ export const SAMPLE_LEAD = {
 };
 
 /** Builds the student email for an event (null when that event sends none). */
-export function studentMailFor(kind, lead, site, s) {
-  const opts = { siteUrl: s.site_url, replyTime: s.reply_time || DEFAULT_REPLY_TIME };
+export function studentMailFor(kind, lead, site, s, { payment } = {}) {
+  const opts = { siteUrl: s.site_url, payment, replyTime: s.reply_time || DEFAULT_REPLY_TIME };
   if (kind === 'new_lead' || kind === 'repeat_lead') return { key: 'student_thanks', mail: thanksMail(lead, site, opts) };
   if (kind === 'enrolled') return { key: 'student_welcome', mail: welcomeMail(lead, site, opts) };
   return null;
 }
 
-async function emailStudent(kind, lead, s) {
+async function emailStudent(kind, lead, s, ctx) {
   const to = normEmail(lead.email);
-  const pick = studentMailFor(kind, lead, {}, s);
+  const pick = studentMailFor(kind, lead, {}, s, ctx);
   if (!pick || !lead.id || !ObjectId.isValid(lead.id)) return;
   const early = (reason) => logMail({ kind: pick.key, lead_id: lead.id, to, subject: pick.mail.subject, status: 'skipped', reason });
+  if (ctx.paying) return early('They went on to pay online: they get the welcome email when the payment succeeds.');
   if (!to) return early('The enquiry has no email address (the email field is optional on the form).');
   if (!EMAIL_RE.test(to)) return early('The email address in the enquiry is not valid.');
   if (!{ ...DEFAULT_STUDENT, ...(s.student || {}) }[pick.key]) return early('Switched off under "Emails to the student".');
@@ -319,7 +360,7 @@ async function emailStudent(kind, lead, s) {
   }
   if (!claim.modifiedCount) return skip(field === 'welcome_sent_at' ? 'The welcome email was already sent to this student.' : 'Already sent.');
 
-  const { mail } = studentMailFor(kind, lead, await siteSettings(), s);
+  const { mail } = studentMailFor(kind, lead, await siteSettings(), s, ctx);
   try {
     await sendMail(s, { to, ...mail }, log);
     await record(true);
@@ -333,12 +374,12 @@ async function emailStudent(kind, lead, s) {
 /**
  * Emails the team about an enquiry, and the student their thank-you or welcome email, after the
  * response is sent. Never throws: a mail problem
- * must not break the enquiry form. The result (or the error) is shown in Site settings → View mail logs.
+ * must not break the enquiry form. ctx: { paying } the visitor went on to the checkout; { payment } enrolled by paying. The result (or the error) is shown in Site settings → View mail logs.
  */
-export function notifyLead(kind, lead) {
+export function notifyLead(kind, lead, ctx = {}) {
   const work = (async () => {
     const s = await smtpDoc();
-    const teamMail = leadMail(kind, lead, s && s.site_url);
+    const teamMail = leadMail(kind, lead, s && s.site_url, ctx);
     const skipTeam = (reason) => logMail({ kind: 'team_' + kind, lead_id: lead.id, to: (s && s.notify_to) || [], subject: teamMail.subject, status: 'skipped', reason });
     // Nothing set up at all: stay quiet. Saved but not sending: say why in the mail log, so no enquiry goes unexplained.
     if (!s) return;
@@ -353,7 +394,7 @@ export function notifyLead(kind, lead) {
         return record(false, e.message);
       });
     }
-    await Promise.all([team, emailStudent(kind, lead, s).catch((e) => console.error('[mail] student:', e.message))]);
+    await Promise.all([team, emailStudent(kind, lead, s, ctx).catch((e) => console.error('[mail] student:', e.message))]);
   })().catch((e) => console.error('[mail]', e.message));
   try { waitUntil(work); } catch { /* outside Vercel the promise simply runs on */ }
   return work;

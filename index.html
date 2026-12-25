@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Baloo+Chettan+2:wght@600;800&family=Bowlby+One&family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400&family=Noto+Sans+Malayalam:wght@400..800&family=Rubik+Dirt&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=20" />
+  <link rel="stylesheet" href="css/styles.css?v=21" />
   <script>
     /* Set language before first paint to avoid a flash of the wrong language */
     (function () {
@@ -303,7 +303,7 @@
         <div class="enroll__info">
           <p class="eyebrow eyebrow--yellow" data-i18n="enroll.eyebrow">Launch offer: ₹1,499 (was ₹9,999)</p>
           <h2 id="enroll-h" class="h2 h2--light" data-i18n="enroll.title">Start learning today.</h2>
-          <p class="lead lead--light" data-i18n="enroll.lead">Fill in your details and our team will call you within 24 hours with the payment link and answer any questions. You get access to every recorded lesson as soon as you pay.</p>
+          <p class="lead lead--light" data-i18n="enroll.lead" data-i18n-pay="enroll.leadPay">Fill in your details and our team will call you within 24 hours with the payment link and answer any questions. You get access to every recorded lesson as soon as you pay.</p>
           <ul class="contact-list">
             <li><span class="contact-list__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z"/></svg></span><a data-link="tel:phone" data-set="phone" href="#">+91 90000 00000</a></li>
             <li><span class="contact-list__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M17.5 14.4c-.3-.1-1.8-.9-2-1s-.5-.1-.7.1-.8 1-.9 1.2-.3.2-.6.1a8 8 0 0 1-4-3.5c-.3-.5.3-.5.9-1.6.1-.2 0-.4 0-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6a1.1 1.1 0 0 0-.8.4 3.4 3.4 0 0 0-1 2.5 5.9 5.9 0 0 0 1.2 3.1 13.4 13.4 0 0 0 5.2 4.6c1.9.8 2.7.9 3.6.7.6-.1 1.8-.7 2-1.4s.3-1.3.2-1.4l-.9-.6zM12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z"/></svg></span><a data-link="wa:whatsapp" href="#" target="_blank" rel="noopener" data-i18n="enroll.wa">Chat on WhatsApp</a></li>
@@ -318,7 +318,7 @@
             <label class="field"><span data-i18n="f.phone">Phone / WhatsApp *</span><input name="phone" type="tel" required maxlength="20" autocomplete="tel" inputmode="tel" /></label>
           </div>
           <div class="form__row">
-            <label class="field"><span data-i18n="f.email">Email</span><input name="email" type="email" maxlength="120" autocomplete="email" /></label>
+            <label class="field"><span data-i18n="f.email" data-i18n-pay="f.emailPay">Email</span><input name="email" type="email" maxlength="120" autocomplete="email" /></label>
             <label class="field"><span data-i18n="f.city">City</span><input name="city" type="text" maxlength="80" autocomplete="address-level2" /></label>
           </div>
           <div class="form__row form__row--one">
@@ -344,9 +344,20 @@
           <!-- Spam trap: real people never see or fill this -->
           <label class="hp" aria-hidden="true">Company<input name="company" type="text" tabindex="-1" autocomplete="off" /></label>
           <label class="consent"><input type="checkbox" name="consent" required /> <span data-i18n="f.consent">I agree to be contacted about the course by phone, WhatsApp or email.</span></label>
-          <button class="btn btn--yellow btn--lg form__submit" type="submit"><span data-i18n="f.submit">Enroll now</span> <span aria-hidden="true">→</span></button>
+          <button class="btn btn--yellow btn--lg form__submit" type="submit"><span data-i18n="f.submit" data-i18n-pay="f.submitPay">Enroll now</span> <span aria-hidden="true">→</span></button>
+          <!-- Shown only when online payment is on (js/main.js) -->
+          <button class="form__ask" type="submit" data-ask hidden data-i18n="f.ask">I have questions first: call me back</button>
+          <p class="form__secure" data-secure hidden data-i18n="f.secure">Secure payment by Razorpay: UPI, cards, net banking and wallets. We never see your card or UPI details.</p>
           <p class="form__msg" data-form-msg role="status" aria-live="polite"></p>
         </form>
+        <!-- After a successful payment, in place of the form -->
+        <div class="form paid" data-paid hidden tabindex="-1">
+          <p class="paid__badge" data-i18n="paid.badge">Payment received</p>
+          <h3 class="paid__title" data-i18n="paid.title">You're enrolled!</h3>
+          <p data-i18n="paid.text">Thank you. We'll send the login for your recorded lessons by email and WhatsApp.</p>
+          <p class="paid__id" data-paid-id hidden><span data-i18n="paid.id">Payment ID</span>: <strong data-paid-ref></strong></p>
+          <a class="btn btn--yellow" data-link="wa:whatsapp" href="#" target="_blank" rel="noopener" data-i18n="paid.wa">Message us on WhatsApp</a>
+        </div>
       </div>
     </section>
 
@@ -376,7 +387,7 @@
           </details>
           <details>
             <summary data-i18n="faq.q5">How do I pay?</summary>
-            <p data-i18n="faq.a5">After you fill in the form, our team calls you and shares a secure payment link. UPI, cards, net banking and EMI options are available.</p>
+            <p data-i18n="faq.a5" data-i18n-pay="faq.a5Pay">After you fill in the form, our team calls you and shares a secure payment link. UPI, cards, net banking and EMI options are available.</p>
           </details>
         </div>
       </div>
@@ -438,10 +449,10 @@
   <a href="#enroll" class="sticky-cta"><span data-i18n="cta.enroll">Enroll now</span> →</a>
   <a data-link="wa:whatsapp" href="#" target="_blank" rel="noopener" class="whatsapp" aria-label="WhatsApp"><svg viewBox="0 0 24 24"><path d="M17.5 14.4c-.3-.1-1.8-.9-2-1s-.5-.1-.7.1-.8 1-.9 1.2-.3.2-.6.1a8 8 0 0 1-4-3.5c-.3-.5.3-.5.9-1.6.1-.2 0-.4 0-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6a1.1 1.1 0 0 0-.8.4 3.4 3.4 0 0 0-1 2.5 5.9 5.9 0 0 0 1.2 3.1 13.4 13.4 0 0 0 5.2 4.6c1.9.8 2.7.9 3.6.7.6-.1 1.8-.7 2-1.4s.3-1.3.2-1.4l-.9-.6zM12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.3a8.3 8.3 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.3 8.3 0 1 1 12 20.3z"/></svg></a>
 
-  <script src="js/attribution.js?v=1" defer></script>
+  <script src="js/attribution.js?v=2" defer></script>
   <script src="js/config.js?v=13" defer></script>
-  <script src="js/store.js?v=23" defer></script>
-  <script src="js/i18n.js?v=18" defer></script>
-  <script src="js/main.js?v=16" defer></script>
+  <script src="js/store.js?v=24" defer></script>
+  <script src="js/i18n.js?v=19" defer></script>
+  <script src="js/main.js?v=19" defer></script>
 </body>
 </html>

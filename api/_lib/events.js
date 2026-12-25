@@ -26,7 +26,9 @@ export const EVENT_TYPES = {
   'lead.created': 'Someone sent the enquiry form',
   'lead.updated': 'An enquiry’s status or notes changed in the admin panel',
   'student.enrolled': 'An enquiry was marked Enrolled (create the LMS account)',
-  'lead.deleted': 'An enquiry was deleted (remove it from the CRM)'
+  'lead.deleted': 'An enquiry was deleted (remove it from the CRM)',
+  'payment.succeeded': 'Someone paid online for the course',
+  'payment.refunded': 'An online payment was refunded, fully or partly'
 };
 // "test.ping" is only sent by the admin panel's "Send test" button.
 

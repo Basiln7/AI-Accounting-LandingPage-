@@ -1,5 +1,6 @@
 // One way to change an enquiry's status or notes, used by the admin panel (PATCH /api/leads) and by
-// other software through an API key (POST /api/inbound). Both get the same side effects:
+// other software through an API key (POST /api/inbound), and after an online payment (payments.js).
+// All get the same side effects:
 //   lead.updated event → webhooks, and on Enrolled: student.enrolled event (LMS) + emails.
 import { db, HttpError } from './core.js';
 import { emit, leadPayload } from './events.js';
@@ -10,7 +11,7 @@ export const NOTES_MAX = 2000;
 /**
  * @param {ObjectId} _id
  * @param {{status?: string, notes?: string}} patch   notes replaces the notes
- * @param {object} actor  { label, via: 'admin'|'api', key_id?, key_name?, skipDestinationId? }
+ * @param {object} actor  { label, via: 'admin'|'api'|'payment', key_id?, key_name?, skipDestinationId?, payment? }
  * @param {object} opts   { appendNote?: string, occurredAt?: Date }
  *   appendNote  adds a line to the notes instead of replacing them
  *   occurredAt  when the change happened in the other system: an older change than the last
@@ -58,8 +59,8 @@ export async function updateLead(_id, patch, actor, { appendNote = '', occurredA
     await emit('lead.updated', { lead, changes, changed_by: actor.label, ...api }, opts);
     // Marking someone Enrolled is the signal for the LMS to create their account.
     if (changes.status && changes.status.to === 'enrolled') {
-      await emit('student.enrolled', { lead, plan: lead.plan, enrolled_via: actor.via, changed_by: actor.label, ...api }, opts);
-      notifyLead('enrolled', lead);   // team email + the student's welcome email (sent once)
+      await emit('student.enrolled', { lead, plan: lead.plan, enrolled_via: actor.via, changed_by: actor.label, ...api, ...(actor.payment ? { payment: actor.payment } : {}) }, opts);
+      notifyLead('enrolled', lead, { payment: actor.payment });   // team email + the student's welcome email (sent once)
     }
     return { lead, changes, stale };
   }

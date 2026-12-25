@@ -11,6 +11,8 @@ import { emit, leadPayload, kickDue } from './_lib/events.js';
 import { cleanAttribution, sourceLabel } from './_lib/attribution.js';
 import { notifyLead, MAIL_LOG } from './_lib/mail.js';
 import { updateLead } from './_lib/lead-update.js';
+import { razorpayConfig } from './_lib/razorpay.js';
+import { checkoutTicket, paymentsByLead } from './_lib/payments.js';
 
 const PER_IP_LIMIT = 5;          // enquiries…
 const WINDOW_MS = 10 * 60 * 1000; // …per 10 minutes from one IP
@@ -95,11 +97,13 @@ export default handler({
     if (recent >= PER_IP_LIMIT) throw new HttpError(429, 'Too many enquiries. Please call or WhatsApp us instead.');
     await hits.insertOne({ key, at: now });
 
+    // "Pay and enrol" instead of "Call me back": the answer carries a ticket for the checkout (api/payments.js)
+    const pay = body.pay === true && !!lead.email && razorpayConfig().enabled;
     const r = await saveEnquiry(d.collection('leads'), lead, attribution, now);
     if (r.created) {
       const payload = leadPayload(r.after);
       await emit('lead.created', { lead: payload });
-      notifyLead('new_lead', payload);   // email the team (Site settings → Email notifications)
+      notifyLead('new_lead', payload, { paying: pay });   // email the team (Site settings → Email notifications)
     } else {
       const changes = {
         resubmitted: { count: r.after.submission_count, channel: attribution.last_touch.channel },
@@ -108,21 +112,24 @@ export default handler({
       if (r.before.status !== r.after.status) changes.status = { from: r.before.status, to: r.after.status };
       const payload = leadPayload(r.after);
       await emit('lead.updated', { lead: payload, changes, changed_by: 'website' });
-      notifyLead('repeat_lead', payload);
+      notifyLead('repeat_lead', payload, { paying: pay });
     }
     // Same answer either way, so nobody can use the form to find out whether a number is already registered.
-    send(res, 201, { ok: true });
+    send(res, 201, { ok: true, ...(pay ? { checkout: checkoutTicket(r.after._id, lead) } : {}) });
   },
 
   async GET(req, res) {
     await requireAdmin(req);
     kickDue();
-    const rows = await (await db()).collection('leads')
-      .find({}, { projection: { ip_hash: 0 } })
-      .sort({ last_submitted_at: -1, created_at: -1 })
-      .limit(5000)
-      .toArray();
-    send(res, 200, rows.map(toClient));
+    const [rows, paid] = await Promise.all([
+      (await db()).collection('leads')
+        .find({}, { projection: { ip_hash: 0 } })
+        .sort({ last_submitted_at: -1, created_at: -1 })
+        .limit(5000)
+        .toArray(),
+      paymentsByLead()
+    ]);
+    send(res, 200, rows.map((l) => ({ ...toClient(l), payments: paid.get(String(l._id)) || [] })));
   },
 
   async PATCH(req, res) {

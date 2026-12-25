@@ -17,6 +17,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { adminPathProblem, db, config } from '../api/_lib/core.js';
 import { r2Config, r2Problem, r2SelfTest } from '../api/_lib/storage.js';
+import { razorpayConfig, razorpayProblem } from '../api/_lib/razorpay.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PROD = process.env.NODE_ENV === 'production';
@@ -172,6 +173,10 @@ async function dispatchDue() {
     if (r && r.processed) console.log('[dispatch]', JSON.stringify(r));
     const { checkPendingLinks } = await import('../api/_lib/link.js');
     await checkPendingLinks({ minAgeMs: 60_000, limit: 20 });
+    // Orders whose payment we haven't heard about yet
+    const { reconcilePayments } = await import('../api/_lib/payments.js');
+    const p = await reconcilePayments();
+    if (p.checked) console.log('[payments] checked', JSON.stringify(p));
   } catch (e) {
     console.error('[dispatch] failed:', e.message);
   } finally { dispatching = false; }
@@ -221,6 +226,13 @@ server.listen(PORT, HOST, () => {
     r2SelfTest().then(() => console.log(`Ad media storage: Cloudflare R2 (bucket "${r2Config().bucket}") — connected.`))
       .catch((e) => console.error('Ad media storage: Cloudflare R2 check FAILED — ' + e.message));
   } else console.warn('Warning: Cloudflare R2 is not set up (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET): ad uploads are refused until it is.');
+  // Online payment (docs/RAZORPAY.md)
+  const pay = razorpayConfig();
+  if (razorpayProblem()) console.warn('Warning: ' + razorpayProblem());
+  else if (pay.enabled) {
+    console.log(`Online payment: Razorpay on, ${pay.mode.toUpperCase()} mode${pay.mode === 'test' ? ' (no real money)' : ''}.`);
+    if (!pay.webhookSecret) console.warn('Warning: RAZORPAY_WEBHOOK_SECRET is not set: payments are still found by our own check, but minutes later, and refunds are not noticed.');
+  } else console.log('Online payment: off (no Razorpay keys). The form works as "we will call you".');
   if (DISPATCH_MINUTES > 0) {
     dispatchTimer = setInterval(dispatchDue, DISPATCH_MINUTES * 60_000);
     dispatchTimer.unref();

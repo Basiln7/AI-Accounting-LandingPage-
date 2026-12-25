@@ -108,6 +108,7 @@
     selectTab(tab.dataset.tab);
     if (tab.dataset.tab === 'settings') { loadSmtp(); fillIntroVideos($('[data-intro-video]').value); }
     if (tab.dataset.tab === 'integrations') { loadIntegrations(); loadKeys(); loadLinks(); }
+    if (tab.dataset.tab === 'payments') loadPayments();
     if (tab.dataset.tab === 'prompts') loadPrompts();
     if (tab.dataset.tab === 'admins') loadAdmins();
   }));
@@ -128,18 +129,39 @@
   const CLICK_IDS = { gclid: 'Google Ads', gbraid: 'Google Ads (iOS)', wbraid: 'Google Ads (iOS)', fbclid: 'Meta', msclkid: 'Microsoft Ads', ttclid: 'TikTok', li_fat_id: 'LinkedIn', twclid: 'X' };
   const clickIds = (t) => (t ? Object.keys(CLICK_IDS).filter((k) => t[k]).map((k) => `${CLICK_IDS[k]}: ${k}=${t[k]}`).join('\n') : '');
 
+  /* ---------- Payments of an enquiry (used here and in the Payments tab) ---------- */
+  const rupees = (paise) => '₹' + (paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const money = (p) => (p.currency === 'INR' ? rupees(p.amount) : p.amount / 100 + ' ' + p.currency);
+  const PAY_LABEL = { created: 'Not paid', expired: 'Not paid', paid: 'Paid', refunded: 'Refunded', review: 'Needs a check' };
+  const PAY_METHOD = { upi: 'UPI', card: 'Card', netbanking: 'Net banking', wallet: 'Wallet', emi: 'EMI', paylater: 'Pay later' };
+  const payGroup = (p) => (p.status === 'created' || p.status === 'expired' ? 'open' : p.status);
+  const payPill = (p, text = PAY_LABEL[p.status]) => el('span', { class: 'pstat pstat--' + payGroup(p), text: text + (p.mode === 'test' ? ' (test)' : '') });
+  // The one that matters most: paid, then "needs a check", refunded, and last a try that was never finished
+  const mainPayment = (l) => ['paid', 'review', 'refunded', 'open'].map((g) => (l.payments || []).find((p) => payGroup(p) === g)).find(Boolean) || null;
+  const paymentCell = (l) => {
+    const p = mainPayment(l);
+    if (!p) return el('span', { class: 'muted', text: '–' });
+    const open = payGroup(p) === 'open';
+    return el('div', {}, [
+      payPill(p, open ? 'Not paid' : p.status === 'paid' ? 'Paid ' + money(p) : PAY_LABEL[p.status]),
+      el('span', { class: 'result__why', text: open ? p.last_error || 'Started ' + fmtDate(p.created_at) : p.status === 'paid' && p.amount_refunded ? rupees(p.amount_refunded) + ' refunded' : fmtDate(p.paid_at) })
+    ]);
+  };
+
   /* ---------- Enquiries ---------- */
   const filtered = () => {
     const q = $('[data-search]').value.trim().toLowerCase();
     const st = $('[data-filter-status]').value;
     const pl = $('[data-filter-plan]').value;
     const ch = $('[data-filter-channel]').value;
+    const py = $('[data-filter-pay]').value;
     return leads.filter((l) => {
       if (st && l.status !== st) return false;
       if (pl && l.plan !== pl) return false;
       if (ch && channelOf(l) !== ch) return false;
+      if (py) { const p = mainPayment(l); if ((p ? payGroup(p) : 'none') !== py) return false; }
       if (!q) return true;
-      return [l.name, l.phone, l.email, l.city, l.message, l.profile, l.source, touchDetail(lastTouch(l)), touchDetail(firstTouch(l))]
+      return [l.name, l.phone, l.email, l.city, l.message, l.profile, l.source, touchDetail(lastTouch(l)), touchDetail(firstTouch(l)), ...(l.payments || []).map((p) => p.payment_id)]
         .some((v) => String(v || '').toLowerCase().includes(q));
     });
   };
@@ -186,6 +208,7 @@
           touchDetail(lastTouch(l)) ? el('span', { class: 'result__why', text: touchDetail(lastTouch(l)) }) : null
         ])]),
         el('td', { text: l.language || '' }),
+        el('td', {}, [paymentCell(l)]),
         el('td', {}, [statusSelect(l)]),
         el('td', { class: 'nowrap' }, [
           el('a', { class: 'icon-btn', href: waLink(l.phone), target: '_blank', rel: 'noopener', title: 'WhatsApp', 'aria-label': 'WhatsApp ' + l.name, text: '💬' }),
@@ -193,7 +216,7 @@
         ])
       ]);
       // Labels let the phone layout show each cell as "Label: value"
-      ['Last enquiry', 'Name', 'Phone', 'Email', 'City', 'Profile', 'Plan', 'Source', 'Language', 'Status', 'Actions']
+      ['Last enquiry', 'Name', 'Phone', 'Email', 'City', 'Profile', 'Plan', 'Source', 'Language', 'Payment', 'Status', 'Actions']
         .forEach((label, i) => tr.children[i].setAttribute('data-label', label));
       tr.querySelectorAll('button.link, button.icon-btn').forEach((b) => b.addEventListener('click', () => openLead(l)));
       return tr;
@@ -234,7 +257,7 @@
     } catch (err) { toast('Could not update: ' + err.message, true); render(); }
   };
 
-  ['[data-search]', '[data-filter-status]', '[data-filter-plan]', '[data-filter-channel]'].forEach((s) => $(s).addEventListener('input', render));
+  ['[data-search]', '[data-filter-status]', '[data-filter-pay]', '[data-filter-plan]', '[data-filter-channel]'].forEach((s) => $(s).addEventListener('input', render));
   $('[data-refresh]').addEventListener('click', async () => { await loadLeads(); toast('Refreshed'); });
 
   /* CSV export (opens in Excel). Cells starting with = + - @ are prefixed so Excel won't run them as formulas. */
@@ -247,6 +270,10 @@
       ['first_enquiry', (l) => fmtDate(l.created_at)], ['last_enquiry', (l) => fmtDate(l.last_submitted_at || l.created_at)],
       ['times_sent', (l) => l.submission_count || 1],
       ...['name', 'phone', 'email', 'city', 'profile', 'plan', 'language', 'message', 'status', 'notes'].map((k) => [k, (l) => l[k]]),
+      ...[
+        ['payment', (p) => PAY_LABEL[p.status] + (p.mode === 'test' ? ' (test)' : '')], ['paid_amount', (p) => (p.payment_id ? p.amount / 100 : '')], ['refunded_amount', (p) => p.amount_refunded / 100 || ''],
+        ['paid_at', (p) => (p.paid_at ? fmtDate(p.paid_at) : '')], ['payment_method', (p) => PAY_METHOD[p.method] || p.method], ['payment_id', (p) => p.payment_id]
+      ].map(([h, f]) => [h, (l) => { const p = mainPayment(l); return p ? f(p) : ''; }]),
       ['channel', channelOf],
       ...['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'].map((k) => [k, (l) => T(l, 'last', k)]),
       ['referrer', (l) => T(l, 'last', 'referrer')], ['landing_page', (l) => T(l, 'last', 'landing')],
@@ -255,6 +282,9 @@
       ['first_utm_medium', (l) => T(l, 'first', 'utm_medium')], ['first_utm_campaign', (l) => T(l, 'first', 'utm_campaign')],
       ['first_referrer', (l) => T(l, 'first', 'referrer')]
     ];
+    downloadCsv('enquiries', COLS, rows);
+  });
+  const downloadCsv = (name, COLS, rows) => {
     const cell = (v) => {
       let s = String(v == null ? '' : v);
       if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
@@ -262,10 +292,10 @@
     };
     const csv = [COLS.map(([h]) => h).join(','), ...rows.map((r) => COLS.map(([, f]) => cell(f(r))).join(','))].join('\r\n');
     const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
-    const a = el('a', { href: URL.createObjectURL(blob), download: `enquiries-${new Date().toISOString().slice(0, 10)}.csv` });
+    const a = el('a', { href: URL.createObjectURL(blob), download: `${name}-${new Date().toISOString().slice(0, 10)}.csv` });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  });
+  };
 
   /* ---------- Detail dialog ---------- */
   const dialog = $('[data-dialog]');
@@ -285,6 +315,17 @@
       ['Ad click IDs', [clickIds(last), first !== last && clickIds(first) && clickIds(first) !== clickIds(last) ? 'First visit — ' + clickIds(first) : ''].filter(Boolean).join('\n')]
     ];
     $('[data-dlg-details]').replaceChildren(...fields.filter(([, v]) => v).flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]));
+    // Every online payment, also tries that were not finished (newest first)
+    const lp = lead.payments || [];
+    $('[data-dlg-pay-wrap]').hidden = !lp.length;
+    $('[data-dlg-pay-count]').textContent = String(lp.length);
+    $('[data-dlg-pay]').replaceChildren(...lp.map((p) => el('li', {}, [
+      el('strong', { text: fmtDate(p.paid_at || p.created_at) }),
+      payPill(p),
+      el('span', { text: [money(p), PAY_METHOD[p.method] || p.method, p.payment_id].filter(Boolean).join(' · ') }),
+      p.amount_refunded ? el('span', { text: rupees(p.amount_refunded) + ' refunded' }) : null,
+      payGroup(p) === 'open' && p.last_error ? el('span', { text: 'Reason: ' + p.last_error }) : null
+    ])));
     // Every time they sent the form (newest first)
     const subs = (lead.submissions || []).slice().reverse();
     $('[data-dlg-history-wrap]').hidden = subs.length < 2;
@@ -320,6 +361,92 @@
       dialog.close();
       toast('Enquiry deleted');
     } catch (err) { toast('Could not delete: ' + err.message, true); }
+  });
+
+  /* ---------- Payments (Razorpay) ---------- */
+  let pays = [];
+  let paySetup = {};
+  const payRows = () => {
+    const q = $('[data-pay-search]').value.trim().toLowerCase();
+    const f = $('[data-pay-filter]').value;
+    return pays.filter((p) => (!f || payGroup(p) === f) && (!q || [p.customer.name, p.customer.phone, p.customer.email, p.payment_id, p.order_id].some((v) => String(v || '').toLowerCase().includes(q))));
+  };
+  const renderPayments = () => {
+    const s = paySetup;
+    const box = $('[data-pay-setup]');
+    box.className = 'pay-setup ' + (s.problem || (s.enabled && !s.webhook_secret) ? 'is-warn' : s.enabled ? 'is-on' : '');
+    box.textContent = s.problem ? s.problem
+      : !s.enabled ? 'Online payment is off: add your Razorpay keys on the server (see docs/RAZORPAY.md). Until then the website form works as "we will call you".'
+      : (s.mode === 'test' ? 'TEST mode, no real money' : 'Live') + `: the website takes ${s.price} per student.`
+        + (!s.webhook_secret ? ` The webhook is not set up yet. In Razorpay add: ${s.webhook_url}`
+          : s.last_webhook_at ? ` Last message from Razorpay: ${fmtDate(s.last_webhook_at)}.` : ` No message from Razorpay yet. Webhook address: ${s.webhook_url}`);
+    // Only the mode in use is counted: test payments never add up with real money
+    const live = pays.filter((p) => p.mode === (s.mode || 'live'));
+    const got = live.filter((p) => p.status === 'paid' || p.status === 'refunded');
+    const back = got.reduce((n, p) => n + p.amount_refunded, 0);
+    $('[data-pay-stat="received"]').textContent = rupees(got.reduce((n, p) => n + p.amount, 0) - back);
+    $('[data-pay-stat="count"]').textContent = got.length;
+    $('[data-pay-stat="open"]').textContent = live.filter((p) => payGroup(p) === 'open' && Date.now() - new Date(p.created_at) < 7 * 864e5).length;
+    $('[data-pay-stat="refunded"]').textContent = rupees(back);
+
+    const rows = payRows();
+    $('[data-pay-rows]').replaceChildren(...rows.map((p) => {
+      const lead = leads.find((l) => l.id === p.lead_id);
+      const open = payGroup(p) === 'open';
+      const check = open || (p.status === 'paid' && !p.enrolled) ? el('button', { class: 'btn btn--sm', type: 'button', text: 'Check now', title: 'Ask Razorpay whether this was paid' }) : null;
+      if (check) check.addEventListener('click', async () => {
+        check.disabled = true;
+        try {
+          const r = await Store.payments.check(p.id);
+          Object.assign(p, r.payment);
+          toast(r.payment.status === 'paid' ? 'Paid: the student is enrolled' : 'Razorpay says: not paid');
+          await loadLeads();
+          renderPayments();
+        } catch (err) { toast(err.message, true); check.disabled = false; }
+      });
+      const name = lead ? el('button', { class: 'link', type: 'button', text: p.customer.name || '(no name)' }) : el('span', { text: p.customer.name || '(no name)' });
+      if (lead) name.addEventListener('click', () => openLead(lead));
+      const cells = [
+        ['Date', [el('span', { text: fmtDate(p.paid_at || p.created_at) })], 'nowrap'],
+        ['Name', [name]],
+        ['Phone', [el('a', { href: 'tel:' + String(p.customer.phone).replace(/[^\d+]/g, ''), text: p.customer.phone })], 'nowrap'],
+        ['Email', [el('a', { href: 'mailto:' + p.customer.email, text: p.customer.email })]],
+        ['Amount', [el('div', {}, [el('span', { text: money(p) }), p.amount_refunded ? el('span', { class: 'result__why', text: rupees(p.amount_refunded) + ' refunded' }) : null])], 'nowrap'],
+        ['Method', [el('span', { text: PAY_METHOD[p.method] || p.method })]],
+        ['Status', [el('div', {}, [
+          payPill(p),
+          open && p.last_error ? el('span', { class: 'result__why', text: p.last_error }) : null,
+          p.status === 'paid' && !p.enrolled ? el('span', { class: 'result__why', text: 'Enrolling, please wait' }) : null
+        ])]],
+        ['Payment ID', [p.payment_id ? el('a', { href: 'https://dashboard.razorpay.com/app/payments/' + encodeURIComponent(p.payment_id), target: '_blank', rel: 'noopener', text: p.payment_id }) : el('span', { class: 'muted', text: '–' })], 'nowrap'],
+        ['Actions', [check], 'nowrap']
+      ];
+      return el('tr', {}, cells.map(([label, kids, cls]) => el('td', { 'data-label': label, ...(cls ? { class: cls } : {}) }, kids)));
+    }));
+    const empty = $('[data-pay-empty]');
+    empty.hidden = rows.length > 0;
+    empty.textContent = pays.length ? 'No payments match your search or filter.' : 'No payments yet. When someone pays on the website, it shows here.';
+  };
+  const loadPayments = async () => {
+    try {
+      const r = await Store.payments.list();
+      pays = r.payments; paySetup = r.setup;
+      renderPayments();
+    } catch (err) { toast('Could not load payments: ' + err.message, true); }
+  };
+  ['[data-pay-search]', '[data-pay-filter]'].forEach((s) => $(s).addEventListener('input', renderPayments));
+  $('[data-pay-refresh]').addEventListener('click', async () => { await loadPayments(); toast('Refreshed'); });
+  $('[data-pay-export]').addEventListener('click', () => {
+    const rows = payRows();
+    if (!rows.length) { toast('Nothing to export', true); return; }
+    downloadCsv('payments', [
+      ['started', (p) => fmtDate(p.created_at)], ['paid_at', (p) => (p.paid_at ? fmtDate(p.paid_at) : '')],
+      ...['name', 'phone', 'email'].map((k) => [k, (p) => p.customer[k]]),
+      ['status', (p) => PAY_LABEL[p.status]], ['mode', (p) => p.mode], ['currency', (p) => p.currency],
+      ['amount', (p) => (p.payment_id ? p.amount / 100 : '')], ['refunded', (p) => p.amount_refunded / 100],
+      ['razorpay_fee_incl_gst', (p) => p.fee / 100], ['gst_on_fee', (p) => p.tax / 100],
+      ['method', (p) => p.method], ['payment_id', (p) => p.payment_id], ['order_id', (p) => p.order_id]
+    ], rows);
   });
 
   /* ---------- Settings ---------- */

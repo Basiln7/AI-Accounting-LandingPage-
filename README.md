@@ -142,6 +142,7 @@ Both need `ALLOW_PRIVATE_WEBHOOKS=1`, `TRUST_PROXY=1`, `ADMIN_PATH` and `CRON_SE
 | `js/store.js` | Browser data layer: calls `/api` |
 | `api/` | Vercel serverless functions; shared code in `api/_lib/core.js`, integrations in `api/_lib/events.js` |
 | `api/_admin/` + `api/panel.js` | Admin panel (served only at `/<ADMIN_PATH>/`, plus the 404 page for every unknown address): enquiries, status and notes, CSV export, site settings, integrations |
+| `docs/RAZORPAY.md` | Online payment: test it, go live, refunds, problems and fixes. Tests: `npm run test:payments` |
 | `docs/INTEGRATIONS.md` | How to connect an LMS, CRM or automation tool: events, payloads, signatures, recipes |
 | `docs/AD-TRACKING.md` | How sources are tracked, how to tag ad links, how duplicate enquiries are merged |
 | `js/attribution.js` | Remembers which ad or link brought the visitor (first and latest), sent with the form |

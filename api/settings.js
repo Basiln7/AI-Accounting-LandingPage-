@@ -1,8 +1,9 @@
 // /api/settings
-//   GET  public — phone, WhatsApp, email, Instagram, YouTube, address, batch date, introduction video
+//   GET  public — phone, WhatsApp, email, Instagram, YouTube, address, batch date, introduction video, and whether online payment is on
 //   PUT  admin  — save them
 import { handler, send, readJson, db, requireFullAdmin, cleanSettings, SETTING_KEYS, HttpError, ObjectId } from './_lib/core.js';
 import { kickDue } from './_lib/events.js';
+import { razorpayConfig, PRODUCT, inr } from './_lib/razorpay.js';
 
 const DOC_ID = 'site';
 
@@ -12,6 +13,7 @@ export default handler({
     const doc = (await (await db()).collection('settings').findOne({ _id: DOC_ID })) || {};
     const out = {};
     for (const k of SETTING_KEYS) if (typeof doc[k] === 'string') out[k] = doc[k];
+    if (razorpayConfig().enabled) Object.assign(out, { online_payment: true, price: inr(PRODUCT.amount) });
     // Browsers never cache (so admin changes show on the next visit); Vercel's CDN
     // caches for 30s so traffic spikes don't hit MongoDB. Admin adds ?t= to bypass it.
     send(res, 200, out, {

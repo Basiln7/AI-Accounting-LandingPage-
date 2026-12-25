@@ -784,6 +784,17 @@ html[lang="ml"] :is(.hero__title, .h2, h3) { overflow-wrap: break-word; }
 .form__msg { min-height: 1.5em; font-weight: 700; }
 .form__msg.is-ok { color: #0d7a3a; }
 .form__msg.is-error { color: #c01f1f; }
+/* Online payment */
+.form[hidden], .form [hidden] { display: none; }
+.form__ask { justify-self: center; background: none; border: 0; padding: 8px 4px; min-height: 44px; font: inherit; font-weight: 700; color: var(--blue); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.form__ask:hover { color: var(--ink); }
+.form__ask:disabled { opacity: .5; cursor: progress; }
+.form__secure { font-size: 13px; color: var(--muted); text-align: center; }
+.paid { justify-items: start; }
+.paid:focus { outline: none; }
+.paid__badge { background: #c9f2d8; border: 2px solid var(--ink); border-radius: 999px; padding: 4px 14px; font-weight: 800; font-size: 14px; }
+.paid__title { font-size: clamp(26px, 4vw, 36px); line-height: 1.15; }
+.paid__id { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 .hp { position: absolute !important; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 
 .footer__contact { display: grid; gap: 8px; }

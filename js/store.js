@@ -59,10 +59,19 @@
       const s = await request('GET', 'settings' + (opts && opts.fresh ? '?t=' + Date.now() : ''));
       const out = { ...DEFAULTS };
       SETTING_KEYS.forEach((k) => { if (s && s[k]) out[k] = s[k]; });
+      if (s && s.online_payment === true) { out.online_payment = true; out.price = s.price; }
       return out;
     },
     async saveSettings(s) { return request('PUT', 'settings', cleanSettings(s)); },
-    async addLead(l) { return request('POST', 'leads', { ...cleanLead(l), consent: l.consent === true, company: l.company || '', attribution: l.attribution }); },
+    async addLead(l) { return request('POST', 'leads', { ...cleanLead(l), consent: l.consent === true, company: l.company || '', pay: l.pay === true, attribution: l.attribution }); },
+    // Online payment (Razorpay): order and verify are public, the rest is for admins
+    payments: {
+      order: (checkout) => request('POST', 'payments?action=order', { checkout }),
+      verify: (d) => request('POST', 'payments?action=verify', d),
+      status: (orderId) => request('GET', 'payments?order=' + encodeURIComponent(orderId)),
+      list: () => request('GET', 'payments'),
+      check: (id) => request('POST', 'payments?action=check&id=' + encodeURIComponent(id))
+    },
     async listLeads() { return request('GET', 'leads'); },
     async updateLead(id, patch) { return request('PATCH', 'leads?id=' + encodeURIComponent(id), cleanPatch(patch)); },
     async deleteLead(id) { return request('DELETE', 'leads?id=' + encodeURIComponent(id)); },

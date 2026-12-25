@@ -68,6 +68,12 @@ export async function db() {
       database.collection('inbound_log').createIndex({ key_id: 1, idem: 1 }, { unique: true, partialFilterExpression: { idem: { $type: 'string' } } }),
       database.collection('api_hits').createIndex({ at: 1 }, { expireAfterSeconds: 3600 }),
       database.collection('api_hits').createIndex({ key: 1, at: -1 }),
+      // Online payments: one document per Razorpay order (kept: accounting records); webhook ids for 90 days
+      database.collection('payments').createIndex({ order_id: 1 }, { unique: true }),
+      database.collection('payments').createIndex({ created_at: -1 }),
+      database.collection('payments').createIndex({ lead_id: 1, status: 1 }),
+      database.collection('payments').createIndex({ status: 1, next_check_at: 1 }),
+      database.collection('payment_events').createIndex({ at: 1 }, { expireAfterSeconds: 90 * 86400 }),
       database.collection('link_events').createIndex({ at: 1 }, { expireAfterSeconds: 7 * 86400 }),
       database.collection('destinations').createIndex({ 'link.status': 1 }, { partialFilterExpression: { 'link.status': { $type: 'string' } } })
     ]).catch((e) => { indexesPromise = null; throw e; });
