@@ -74,7 +74,7 @@ The student does not need their email. The "You're enrolled!" screen, in English
 
 | Student | Screen |
 |---|---|
-| New, in the browser that paid | One button, **Start learning now** → choose a password (one box, readable while typing) → signed in → the course |
+| New, in the browser that paid | The LMS opens by itself after 3 seconds (or with the button **Start learning now**; "Stay on this page" stops it) → choose a password (one box, readable while typing) → signed in → the course |
 | Has an LMS account already | **Sign in to your course** |
 | New, but we can't be sure this browser paid (for example the payment window was closed early) | 3 steps with the LMS's email "Activate your account" |
 | The LMS is slow or down | "Your payment is safe…": we keep trying |

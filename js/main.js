@@ -196,10 +196,8 @@
     if (access && /^https?:\/\//.test(access.site)) paidBox.querySelectorAll('[data-paid-lms]').forEach((x) => { x.href = access.site + x.dataset.paidLms; });
     paidBox.querySelector('[data-paid-wa]').classList.toggle('btn--yellow', view === 'team' || view === 'help');
   }
-  paidBox.querySelectorAll('[data-paid-enter]').forEach((b) => b.addEventListener('click', async (e) => {
+  const enter = async (b) => {
     const me = paidNow;
-    if (!me || !me.access || !me.access.direct) return;   // a plain link to the sign-in page
-    e.preventDefault();
     if (b.classList.contains('is-loading')) return;
     b.classList.add('is-loading'); b.disabled = true;
     track('start_learning');
@@ -214,7 +212,24 @@
       renderPaid();
     }
     b.classList.remove('is-loading'); b.disabled = false;
+  };
+  paidBox.querySelectorAll('[data-paid-enter]').forEach((b) => b.addEventListener('click', (e) => {
+    if (!paidNow || !paidNow.access || !paidNow.access.direct) return;   // a plain link to the sign-in page
+    e.preventDefault();
+    enter(b);
   }));
+  // Right after paying, a new student is taken into the course without pressing anything. Only once: not after a
+  // reload or the Back button, and not when they press something here first (WhatsApp, "Stay on this page").
+  const autoLine = paidBox.querySelector('[data-paid-auto]');
+  let autoTimer = 0;
+  const stopAuto = () => { clearTimeout(autoTimer); autoTimer = 0; autoLine.hidden = true; };
+  const autoOpen = () => {
+    const { access } = paidNow;
+    if (!access || access.state !== 'ready' || access.account !== 'new' || !access.direct) return;
+    autoLine.hidden = false;
+    autoTimer = setTimeout(async () => { await enter(paidBox.querySelector('.paid__go')); stopAuto(); }, 3000);
+  };
+  paidBox.addEventListener('click', stopAuto);
   // A named moment in Microsoft Clarity, never personal details. Does nothing when Clarity is off.
   const track = (name) => { try { if (window.clarity) window.clarity('event', name); } catch { /* never in the way */ } };
   const PAID = 'aia-paid';   // this tab remembers it, so reloading shows the steps again and not the payment form
@@ -238,6 +253,7 @@
       renderPaid();
     }
     if (me.access && me.access.state === 'waiting') { me.access.state = 'help'; renderPaid(); }
+    if (!quiet) autoOpen();
   };
   /** Asks our server until the payment is confirmed. The last answer: { status: 'paid' | 'processing' | 'created'…, access } */
   const pollStatus = async (orderId, tries) => {
