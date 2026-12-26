@@ -478,3 +478,19 @@ code { background: var(--paper); padding: 1px 6px; border-radius: 4px; }
   .person footer .btn { flex: 1 1 auto; min-height: 44px; }
   .person footer .status { min-height: 44px; }
 }
+
+/* Course access in the LMS */
+.lms-setup { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.lms-setup[hidden] { display: none; }
+.lms-setup p { margin: 0; flex: 1 1 260px; }
+.pstat--lms-done { background: #c9f2d8; }
+.pstat--lms-waiting { background: #eee; }
+.pstat--lms-failed, .pstat--lms-none { background: var(--yellow); }
+.pstat--lms-closed { background: #dfe5ff; }
+.lms { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: 280px; }
+.lms .cell-sub { overflow-wrap: anywhere; }
+.lms-link, .lms-link__row { display: flex; flex-wrap: wrap; gap: 6px; }
+.lms-link .cell-sub { flex-basis: 100%; }
+.lms-row { margin: 0 0 14px; }
+.lms-row[hidden] { display: none; }
+.lms-row .lms { max-width: none; }

@@ -116,7 +116,7 @@
   $$('[data-tab]').forEach((tab) => tab.addEventListener('click', () => {
     selectTab(tab.dataset.tab);
     if (tab.dataset.tab === 'settings') { loadSmtp(); fillIntroVideos($('[data-intro-video]').value); }
-    if (tab.dataset.tab === 'integrations') { loadIntegrations(); loadKeys(); loadLinks(); }
+    if (tab.dataset.tab === 'integrations') { loadIntegrations(); loadKeys(); loadLinks(); loadLms(); }
     if (tab.dataset.tab === 'payments') loadPayments();
     if (tab.dataset.tab === 'prompts') loadPrompts();
     if (tab.dataset.tab === 'admins') loadAdmins();
@@ -223,6 +223,61 @@
     ]);
   };
 
+  /* ---------- Course access in the LMS ---------- */
+  const LMS_LABEL = { done: 'LMS access given', waiting: 'LMS access: sending', failed: 'LMS access failed', closed: 'LMS access closed', none: 'No LMS access yet' };
+  const sameEmail = (l) => !l.lms.email || l.lms.email === (l.email || '').trim().toLowerCase();
+  // For students who can't find the LMS's email: a link the team sends on WhatsApp. Two steps, because browsers
+  // block a window that opens by itself after waiting for the server.
+  const loginLink = (l) => {
+    const box = el('div', { class: 'lms-link' });
+    const b = el('button', { class: 'btn btn--sm', type: 'button', text: 'Get login link', title: 'For a student who can\'t find the email' });
+    b.addEventListener('click', () => busy(b, async () => {
+      let r;
+      try { r = await Store.lms.link(l.id); } catch (err) { toast(err.message, true); return; }
+      const fresh = r.status === 'link', first = (l.name || '').trim().split(/\s+/)[0];
+      const ml = l.language === 'Malayalam' || l.language === 'Both';
+      const text = [`Hi${first ? ' ' + first : ''}, your AI for Accountants course is ready.`,
+        fresh ? 'Tap this link, choose a password, and start learning:' : `Sign in here with your email (${l.email}) and your password:`,
+        r.url,
+        fresh ? "The link is only for you and works for 3 days. Please don't share it." : 'Forgot your password? Press "Forgot password?" on that page.',
+        ...(ml ? [fresh ? 'ഈ ലിങ്ക് തുറന്ന് ഒരു പാസ്‌വേഡ് തിരഞ്ഞെടുത്ത് പഠനം തുടങ്ങൂ. ലിങ്ക് 3 ദിവസം പ്രവർത്തിക്കും. മറ്റാർക്കും നൽകരുത്.' : 'നിങ്ങളുടെ ഇമെയിലും പാസ്‌വേഡും ഉപയോഗിച്ച് ഇവിടെ സൈൻ ഇൻ ചെയ്യൂ.'] : [])
+      ].join('\n\n');
+      const copy = el('button', { class: 'btn btn--sm', type: 'button', text: 'Copy message' });
+      copy.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(text); copy.textContent = 'Copied ✓'; } catch (e) { toast('Could not copy. Use the WhatsApp button.', true); }
+      });
+      box.replaceChildren(
+        el('span', { class: 'cell-sub', text: fresh ? 'Link ready, works for 3 days:' : 'They have a password already, so this is the sign-in page:' }),
+        el('div', { class: 'lms-link__row' }, [
+          digits(l.phone).length >= 8 ? el('a', { class: 'btn btn--sm btn--yellow', href: waLink(l.phone) + '?text=' + encodeURIComponent(text), target: '_blank', rel: 'noopener noreferrer', text: 'Send on WhatsApp' }) : null, copy
+        ]));
+    }));
+    box.append(b);
+    return box;
+  };
+  const lmsCell = (l) => {
+    const a = l.lms;
+    if (!a) return el('span', { class: 'muted', text: '–' });
+    const why = a.state === 'failed' || a.state === 'waiting' ? a.error : a.state === 'done' && a.expires_at ? 'Until ' + new Date(a.expires_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    const other = !sameEmail(l);
+    // Only for people marked Enrolled; the server checks the same
+    const can = l.status === 'enrolled' && (other || a.state === 'none' || a.state === 'closed' || a.state === 'failed' || (a.state === 'waiting' && a.attempts > 0));
+    const give = can ? el('button', { class: 'btn btn--sm btn--yellow', type: 'button', text: !other && (a.state === 'failed' || a.state === 'waiting') ? 'Try again' : 'Give access' }) : null;
+    if (give) give.addEventListener('click', async () => {
+      if (!l.email) { toast('This enquiry has no email address, and the LMS needs one for the login.', true); return; }
+      if (give.textContent === 'Give access' && !confirm(`Open the course in the LMS for ${l.name || 'this student'}?\n\nEmail: ${l.email}\n\nThe login goes to this address.`)) return;
+      give.disabled = true; give.textContent = 'Sending…';
+      try {
+        l.lms = (await Store.lms.give(l.id)).lms;
+        toast(l.lms.state === 'done' ? (l.lms.new_account ? 'Access given. The LMS emails them a link to choose a password.' : 'Access given. They sign in with their LMS account.') : l.lms.error || 'Still sending', l.lms.state === 'failed' || !!l.lms.error);
+      } catch (err) { toast(err.message, true); }
+      render();
+      if (current === l && dialog.open) drawLms(l);
+    });
+    return el('div', { class: 'lms' }, [el('span', { class: 'pstat pstat--lms-' + a.state, text: LMS_LABEL[a.state] }), line(why), other ? line('For ' + a.email) : null, give, a.state === 'done' && !other && l.status === 'enrolled' ? loginLink(l) : null]);
+  };
+  const drawLms = (l) => { const box = $('[data-dlg-lms]'); box.hidden = !l.lms; box.replaceChildren(...(l.lms ? [lmsCell(l)] : [])); };
+
   /* ---------- Enquiries ---------- */
   // Purchased: enrolled by the team or by a payment. Someone refunded has purchased too: they are not a new lead.
   const bought = (l) => l.status === 'enrolled' || (l.payments || []).some((p) => p.status === 'paid' || p.status === 'refunded');
@@ -286,6 +341,7 @@
     { label: 'Source', sort: channelOf, cells: (l) => [channelChip(l), line(touchDetail(lastTouch(l)))] },
     { label: 'Payment', sort: (l) => { const p = mainPayment(l); return p ? PAY_LABEL[p.status] : 'zz'; }, cells: (l) => [paymentCell(l)] },
     { label: 'Status', sort: (l) => STATUS_LABEL[l.status] || '', cells: (l) => [statusSelect(l)] },
+    { label: 'LMS access', sort: (l) => (l.lms ? LMS_LABEL[l.lms.state] : 'zz'), cells: (l) => [lmsCell(l)] },
     { label: 'Actions', hideLabel: true, cells: (l) => [el('div', { class: 'dt__actions' }, [waButton(l.phone, l.name), detailsButton(l)])] }
   ];
   const leadCard = (l) => {
@@ -297,6 +353,7 @@
       l.message ? el('p', { class: 'person__quote', text: l.message }) : null,
       l.notes ? el('p', { class: 'person__note', text: 'Note: ' + l.notes }) : null,
       el('div', { class: 'person__tags' }, [channelChip(l), mainPayment(l) ? paymentCell(l) : null]),
+      l.lms ? lmsCell(l) : null,
       el('footer', {}, [statusSelect(l), waButton(l.phone, l.name), detailsButton(l)])
     ]);
   };
@@ -312,7 +369,8 @@
       b.addEventListener('click', () => { lists.leads.seg = 'all'; render(); });
       empty = el('div', {}, [el('p', { text: 'No match in this group.' }), b]);
     }
-    drawList('leads', rows, LEAD_COLS, leadCard, empty);
+    // No LMS connected: no empty column
+    drawList('leads', rows, leads.some((l) => l.lms) ? LEAD_COLS : LEAD_COLS.filter((c) => c.label !== 'LMS access'), leadCard, empty);
     const inSeg = leads.filter(LEAD_SEG[lists.leads.seg]).length;
     $('[data-count]').textContent = leads.length && rows.length !== inSeg ? `${rows.length} of ${inSeg} match your search or filters` : '';
 
@@ -342,6 +400,7 @@
       lead.status = status;
       render();
       toast(bought(lead) === before ? 'Status updated' : before ? 'Moved to Not purchased' : 'Enrolled: moved to Purchased');
+      if (status === 'enrolled') setTimeout(() => { if (!dialog.open) loadLeads(); }, 2500);   // by then the LMS has usually answered
     } catch (err) { toast('Could not update: ' + err.message, true); render(); }
   };
 
@@ -414,6 +473,7 @@
       p.amount_refunded ? el('span', { text: rupees(p.amount_refunded) + ' refunded' }) : null,
       payGroup(p) === 'open' && p.last_error ? el('span', { text: 'Reason: ' + p.last_error }) : null
     ])));
+    drawLms(lead);
     // Every time they sent the form (newest first)
     const subs = (lead.submissions || []).slice().reverse();
     $('[data-dlg-history-wrap]').hidden = subs.length < 2;
@@ -434,6 +494,7 @@
     const patch = { status: $('[data-dlg-status]').value, notes: $('[data-dlg-notes]').value };
     try {
       await Store.updateLead(current.id, patch);
+      if (patch.status === 'enrolled' && current.status !== 'enrolled') setTimeout(() => { if (!dialog.open) loadLeads(); }, 2500);
       Object.assign(current, patch);
       render();
       dialog.close();
@@ -632,6 +693,22 @@
       renderIntegrations();
     } catch (err) { toast('Could not load integrations: ' + err.message, true); }
   };
+
+  const loadLms = async () => {
+    const box = $('[data-lms-setup]');
+    try {
+      const s = await Store.lms.status();
+      box.className = 'pay-setup lms-setup ' + (s.problem || (s.enabled && s.failed) ? 'is-warn' : s.enabled ? 'is-on' : '');
+      $('[data-lms-text]').textContent = s.problem ? s.problem
+        : !s.enabled ? 'Not connected. Students who pay do not get their course login by themselves (see docs/LMS-CONNECTION.md).'
+        : `On: students get the course "${s.course}" at ${s.site}. Access given: ${s.given}.` + (s.waiting ? ` Waiting: ${s.waiting}.` : '') + (s.failed ? ` Failed: ${s.failed}. See Enquiries → Purchased.` : '');
+      $('[data-lms-test]').hidden = !s.enabled;
+      box.hidden = false;
+    } catch (err) { toast('Could not load the LMS connection: ' + err.message, true); }
+  };
+  $('[data-lms-test]').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    try { const r = await Store.lms.test(); toast(r.message, !r.ok); } catch (err) { toast(err.message, true); }
+  }));
 
   const LINK_STATE = {
     pending: ['⏳ Waiting for approval', 'chip--wait'], active: ['✓ Approved', 'chip--ok'], rejected: ['Rejected', 'chip--bad'],

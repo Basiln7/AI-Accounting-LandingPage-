@@ -22,7 +22,8 @@ Object.assign(process.env, {
   NODE_ENV: '', VERCEL: '', MONGODB_URI: URI, MONGODB_DB: DB, SESSION_SECRET: crypto.randomBytes(32).toString('hex'), ADMIN_PATH: PANEL,
   TRUST_PROXY: '1', REQUIRE_2FA: '', SITE_URL: '', HOST: '', UPLOAD_DIR: '',
   RAZORPAY_KEY_ID: KEY_ID, RAZORPAY_KEY_SECRET: KEY_SECRET, RAZORPAY_WEBHOOK_SECRET: HOOK_SECRET, RAZORPAY_ALLOW_TEST: '', RAZORPAY_API_BASE: `http://127.0.0.1:${RZP}`,
-  ALLOW_PRIVATE_WEBHOOKS: '1', DISPATCH_EVERY_MINUTES: '0', R2_ACCOUNT_ID: '', R2_ACCESS_KEY_ID: '', R2_SECRET_ACCESS_KEY: '', R2_BUCKET: ''
+  ALLOW_PRIVATE_WEBHOOKS: '1', DISPATCH_EVERY_MINUTES: '0', R2_ACCOUNT_ID: '', R2_ACCESS_KEY_ID: '', R2_SECRET_ACCESS_KEY: '', R2_BUCKET: '',
+  LMS_URL: '', LMS_WEBHOOK_KEY: '', LMS_COURSE_CODE: ''   // course access has its own tests: scripts/lms-test.mjs
 });
 const { db, closeDb, hashPassword } = await import('../api/_lib/core.js');
 const { encryptSecret } = await import('../api/_lib/events.js');
@@ -244,7 +245,7 @@ try {
   });
   await test('the same person can\'t be charged twice', async () => {
     const n = orders.size, r = await startOrder((await enquire(A)).data.checkout);
-    assert.deepEqual(r.data, { status: 'paid' }); assert.equal(orders.size, n);
+    assert.equal(r.data.status, 'paid'); assert.match(r.data.order_id, /^order_/); assert.deepEqual(Object.keys(r.data).sort(), ['order_id', 'status']); assert.equal(orders.size, n);
   });
   await test('someone who only knows the phone number isn\'t told that it paid', async () => {
     const r = await startOrder((await enquire({ ...A, email: 'stranger@example.com' })).data.checkout);

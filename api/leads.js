@@ -13,6 +13,7 @@ import { notifyLead, MAIL_LOG } from './_lib/mail.js';
 import { updateLead } from './_lib/lead-update.js';
 import { razorpayConfig } from './_lib/razorpay.js';
 import { checkoutTicket, paymentsByLead } from './_lib/payments.js';
+import { accessByLead, lmsConfig } from './_lib/lms.js';
 
 const PER_IP_LIMIT = 5;          // enquiries…
 const WINDOW_MS = 10 * 60 * 1000; // …per 10 minutes from one IP
@@ -121,15 +122,20 @@ export default handler({
   async GET(req, res) {
     await requireAdmin(req);
     kickDue();
-    const [rows, paid] = await Promise.all([
+    const [rows, paid, access] = await Promise.all([
       (await db()).collection('leads')
         .find({}, { projection: { ip_hash: 0 } })
         .sort({ last_submitted_at: -1, created_at: -1 })
         .limit(5000)
         .toArray(),
-      paymentsByLead()
+      paymentsByLead(),
+      accessByLead()
     ]);
-    send(res, 200, rows.map((l) => ({ ...toClient(l), payments: paid.get(String(l._id)) || [] })));
+    const lmsOn = lmsConfig().enabled;
+    send(res, 200, rows.map((l) => ({ ...toClient(l), payments: paid.get(String(l._id)) || [],
+      // null: nothing to say (no LMS, or not a student). state 'none': Enrolled, but the course was never opened from here
+      lms: access.get(String(l._id)) || (lmsOn && l.status === 'enrolled' ? { state: 'none' } : null)
+    })));
   },
 
   async PATCH(req, res) {
@@ -147,6 +153,8 @@ export default handler({
     const gone = await (await db()).collection('leads').findOneAndDelete({ _id });
     if (!gone) throw new HttpError(404, 'Enquiry not found.');
     await (await db()).collection(MAIL_LOG).deleteMany({ lead_id: _id }).catch(() => {});   // their emails in the mail log go too
+    // Finished access requests go too; those of a payment stay with it (a refund still has to close the course)
+    await (await db()).collection('lms_access').deleteMany({ lead_id: _id, payment: null, status: { $in: ['done', 'failed', 'cancelled'] } }).catch(() => {});
     // Only identifiers: enough for a CRM to find and erase its copy.
     await emit('lead.deleted', { lead: { id: String(gone._id), email: gone.email || '', phone: gone.phone || '', phone_e164: leadPayload(gone).phone_e164 }, changed_by: admin.email });
     send(res, 200, { ok: true });

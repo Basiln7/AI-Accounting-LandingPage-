@@ -68,9 +68,17 @@
     payments: {
       order: (checkout) => request('POST', 'payments?action=order', { checkout }),
       verify: (d) => request('POST', 'payments?action=verify', d),
+      enter: (orderId) => request('POST', 'payments?action=enter', { order_id: orderId }),
       status: (orderId) => request('GET', 'payments?order=' + encodeURIComponent(orderId)),
       list: () => request('GET', 'payments'),
       check: (id) => request('POST', 'payments?action=check&id=' + encodeURIComponent(id))
+    },
+    // Course access in the LMS
+    lms: {
+      status: () => request('GET', 'lms'),
+      test: () => request('POST', 'lms?action=test'),
+      link: (leadId) => request('POST', 'lms?action=link&lead=' + encodeURIComponent(leadId)),
+      give: (leadId) => request('POST', 'lms?action=give&lead=' + encodeURIComponent(leadId))
     },
     async listLeads() { return request('GET', 'leads'); },
     async updateLead(id, patch) { return request('PATCH', 'leads?id=' + encodeURIComponent(id), cleanPatch(patch)); },

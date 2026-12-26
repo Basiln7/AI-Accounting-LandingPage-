@@ -1,12 +1,16 @@
 // /api/payments — online payment for the course (Razorpay Standard Checkout). Guide: docs/RAZORPAY.md
 //   POST ?action=order   public  { checkout }                        → order for the checkout window
-//   POST ?action=verify  public  { order_id, payment_id, signature } → { status } after paying
-//   GET  ?order=order_…  public  → { status } only (the page asks this while a payment is being confirmed)
+//   POST ?action=verify  public  { order_id, payment_id, signature } → { status, access } after paying
+//   GET  ?order=order_…  public  → { status, access } only (the page asks this while a payment is being confirmed)
+//                                access: how the student gets into the LMS, once paid (accessForPayment in lms.js)
+//   POST ?action=enter   public  { order_id }                        → { url } into the LMS, for the browser that paid
 //   GET                  admin   → every payment, and how Razorpay is set up
 //   POST ?action=check&id=…  admin → ask Razorpay about this order now
 import { handler, send, readJson, db, query, ipHash, requireFullAdmin, toObjectId, siteOrigin, HttpError } from './_lib/core.js';
 import { razorpayConfig, razorpayProblem, validCheckoutSignature, PAYMENT_RE, PRODUCT, inr } from './_lib/razorpay.js';
 import { startPayment, findByOrder, syncOrder, paymentToClient } from './_lib/payments.js';
+import { accessForPayment, entryForPayment } from './_lib/lms.js';
+import { buyerCookie, isBuyer } from './_lib/buyer-cookie.js';
 
 const LIMIT = 40, WINDOW_MS = 10 * 60e3;   // requests per IP; generous, because a page asks again while waiting
 async function rateLimit(req) {
@@ -18,6 +22,13 @@ async function rateLimit(req) {
 
 /** What the visitor may know: paid, still being confirmed, or not paid. */
 const publicStatus = (d) => (d.status === 'review' ? 'processing' : d.status === 'expired' ? 'created' : d.status);
+
+/** buyer: this browser proved it made the payment, so it may go straight into the LMS (action=enter). */
+async function publicAnswer(d, buyer, status = publicStatus(d)) {
+  // The payment is what matters here: never fail the answer because of the LMS
+  const access = status === 'paid' ? await accessForPayment(d).catch((e) => { console.error('[payments] LMS status:', e.message); return null; }) : null;
+  return access ? { status, access: { ...access, ...(buyer ? { direct: true } : {}) } } : { status };
+}
 
 /** Asks Razorpay, but at most every 4 seconds per order. If Razorpay can't be reached, what we know so far. */
 async function freshStatus(doc) {
@@ -45,7 +56,15 @@ export default handler({
       if (!doc || !PAYMENT_RE.test(String(b.payment_id)) || !validCheckoutSignature(doc.order_id, b.payment_id, b.signature)) throw new HttpError(400, 'This payment could not be verified. If money left your account, contact us with the payment ID.');
       const now = await freshStatus(doc);
       // Approved but not confirmed yet (or Razorpay unreachable): the webhook or our next check completes it
-      return send(res, 200, { status: now.status === 'created' ? 'processing' : publicStatus(now) });
+      return send(res, 200, await publicAnswer(now, true, now.status === 'created' ? 'processing' : publicStatus(now)), { 'Set-Cookie': buyerCookie(req, doc.order_id) });
+    }
+    if (action === 'enter') {
+      await rateLimit(req);
+      const doc = await findByOrder((await readJson(req)).order_id);
+      if (!doc || !isBuyer(req, doc.order_id)) throw new HttpError(403, 'Please use the link in your email.');
+      const link = await entryForPayment(doc);
+      if (!link) throw new HttpError(503, 'The learning site is busy. Please use the link in your email.');
+      return send(res, 200, { url: link.url });
     }
     if (action === 'check') {
       await requireFullAdmin(req);
@@ -65,7 +84,7 @@ export default handler({
       await rateLimit(req);
       const doc = await findByOrder(q.get('order'));
       if (!doc) throw new HttpError(404, 'Payment not found.');
-      return send(res, 200, { status: publicStatus(await freshStatus(doc)) });
+      return send(res, 200, await publicAnswer(await freshStatus(doc), isBuyer(req, doc.order_id)));
     }
     await requireFullAdmin(req);
     const d = await db();

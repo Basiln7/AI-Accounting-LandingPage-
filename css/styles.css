@@ -801,6 +801,20 @@ html[lang="ml"] :is(.hero__title, .h2, h3) { overflow-wrap: break-word; }
 .paid__badge { background: #c9f2d8; border: 2px solid var(--ink); border-radius: 999px; padding: 4px 14px; font-weight: 800; font-size: 14px; }
 .paid__title { font-size: clamp(26px, 4vw, 36px); line-height: 1.15; }
 .paid__id { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.paid__next { width: 100%; }
+.paid__go { width: 100%; justify-content: center; font-size: 20px; padding-block: 18px; }
+.paid__go:disabled { opacity: .7; cursor: progress; transform: none; }
+.paid__next > div { display: grid; gap: 16px; justify-items: start; }
+.paid [hidden] { display: none; }
+.paid b { overflow-wrap: anywhere; }
+.paid__steps { list-style: none; counter-reset: paid; display: grid; gap: 14px; margin: 0; padding: 0; }
+.paid__steps li { counter-increment: paid; position: relative; min-height: 34px; padding-left: 48px; display: grid; gap: 2px; min-width: 0; }
+.paid__steps li::before { content: counter(paid); position: absolute; left: 0; top: 0; width: 34px; height: 34px; display: grid; place-items: center; background: var(--yellow); border: 2px solid var(--ink); border-radius: 50%; font-weight: 800; }
+.paid__help { font-size: 15px; color: var(--muted); }
+.paid__help a { color: var(--blue); font-weight: 700; text-decoration: underline; display: inline-block; padding: 4px 0; }
+.paid__wait::before { content: ""; display: inline-block; width: 16px; height: 16px; margin-right: 10px; vertical-align: -2px; border: 3px solid var(--ink); border-right-color: transparent; border-radius: 50%; animation: paid-spin .9s linear infinite; }
+@keyframes paid-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .paid__wait::before { animation: none; } }
 .hp { position: absolute !important; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 
 .footer__contact { display: grid; gap: 8px; }

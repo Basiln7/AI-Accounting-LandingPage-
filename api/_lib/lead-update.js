@@ -5,6 +5,7 @@
 import { db, HttpError } from './core.js';
 import { emit, leadPayload } from './events.js';
 import { notifyLead } from './mail.js';
+import { grantForLead, lmsPlan } from './lms.js';
 
 export const NOTES_MAX = 2000;
 
@@ -60,6 +61,8 @@ export async function updateLead(_id, patch, actor, { appendNote = '', occurredA
     // Marking someone Enrolled is the signal for the LMS to create their account.
     if (changes.status && changes.status.to === 'enrolled') {
       await emit('student.enrolled', { lead, plan: lead.plan, enrolled_via: actor.via, changed_by: actor.label, ...api, ...(actor.payment ? { payment: actor.payment } : {}) }, opts);
+      // Open the course in the LMS. A payment has done this already (payments.js).
+      if (actor.via !== 'payment' && lmsPlan(before.plan)) await grantForLead(before, actor.label).catch((e) => console.error('[lms] could not queue:', e.message));
       notifyLead('enrolled', lead, { payment: actor.payment });   // team email + the student's welcome email (sent once)
     }
     return { lead, changes, stale };

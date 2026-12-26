@@ -4,6 +4,7 @@
 // no X-Requested-With header; the signature is the proof. Always ends on the course page.
 import { razorpayConfig, validCheckoutSignature, ORDER_RE, PAYMENT_RE } from './_lib/razorpay.js';
 import { findByOrder, syncOrder } from './_lib/payments.js';
+import { buyerCookie } from './_lib/buyer-cookie.js';
 
 const MAX_BODY = 16 * 1024;
 
@@ -17,6 +18,7 @@ export default async function razorpayCallback(req, res) {
       const doc = await findByOrder(f.get('razorpay_order_id') || '');
       if (doc && PAYMENT_RE.test(f.get('razorpay_payment_id') || '') && validCheckoutSignature(doc.order_id, f.get('razorpay_payment_id'), f.get('razorpay_signature'))) {
         order = doc.order_id;
+        res.setHeader('Set-Cookie', buyerCookie(req, order));
         await syncOrder(doc).catch((e) => console.warn('[razorpay] callback:', e.message));   // the page asks again
       }
     }

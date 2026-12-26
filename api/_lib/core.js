@@ -73,6 +73,11 @@ export async function db() {
       database.collection('payments').createIndex({ created_at: -1 }),
       database.collection('payments').createIndex({ lead_id: 1, status: 1 }),
       database.collection('payments').createIndex({ status: 1, next_check_at: 1 }),
+      // Course access in the LMS (lms.js): one document per "open" or "close"; the key stops doubles
+      database.collection('lms_access').createIndex({ key: 1 }, { unique: true }),
+      database.collection('lms_access').createIndex({ status: 1, next_at: 1 }),
+      database.collection('lms_access').createIndex({ 'customer.email': 1, created_at: -1 }),
+      database.collection('lms_access').createIndex({ lead_id: 1 }),
       database.collection('payment_events').createIndex({ at: 1 }, { expireAfterSeconds: 90 * 86400 }),
       database.collection('link_events').createIndex({ at: 1 }, { expireAfterSeconds: 7 * 86400 }),
       database.collection('destinations').createIndex({ 'link.status': 1 }, { partialFilterExpression: { 'link.status': { $type: 'string' } } })

@@ -1,5 +1,7 @@
 # Integrations: connecting the website to an LMS, CRM or any other software
 
+> **Your own LMS (lms.anyitems.in) is connected in a simpler way: see [LMS-CONNECTION.md](LMS-CONNECTION.md).** This page is for other software.
+
 The website doesn't talk to each tool in its own special way. It announces **events**, such as "a new enquiry arrived" or "this person enrolled", and sends each one as a **signed webhook** to every destination you add in **Admin → Integrations**. Any system that can receive a webhook can be connected, either directly or through an automation tool such as **n8n, Make, Zapier or Pabbly**. Switching CRM or LMS later means changing a URL, not rewriting the website.
 
 ```

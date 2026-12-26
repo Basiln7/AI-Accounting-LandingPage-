@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=DM+Sans:opsz,wght@9..40,400..800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="admin.css?v=28" />
+  <link rel="stylesheet" href="admin.css?v=30" />
 </head>
 <body>
 
@@ -277,6 +277,12 @@
         </div>
       </div>
 
+      <h2 class="section-title">Course access in the LMS</h2>
+      <div class="pay-setup lms-setup" data-lms-setup hidden>
+        <p data-lms-text></p>
+        <button class="btn btn--sm" type="button" data-lms-test hidden>Test the connection</button>
+      </div>
+
       <div data-requests-wrap hidden>
         <h2 class="section-title">Waiting for your approval</h2>
         <div class="dests" data-requests></div>
@@ -522,6 +528,7 @@
       <summary>Online payments (<span data-dlg-pay-count></span>)</summary>
       <ol data-dlg-pay></ol>
     </details>
+    <div class="lms-row" data-dlg-lms hidden></div>
     <details class="history" data-dlg-history-wrap hidden>
       <summary>Enquiry history (<span data-dlg-history-count>0</span>)</summary>
       <ol data-dlg-history></ol>
@@ -546,7 +553,7 @@
   <div class="toast" data-toast role="status" aria-live="polite"></div>
 
   <script src="../js/config.js?v=13"></script>
-  <script src="../js/store.js?v=24"></script>
-  <script src="admin.js?v=32"></script>
+  <script src="../js/store.js?v=25"></script>
+  <script src="admin.js?v=34"></script>
 </body>
 </html>

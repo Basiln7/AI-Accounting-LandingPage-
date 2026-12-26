@@ -89,6 +89,7 @@
   const burger = document.querySelector('[data-burger]');
   const nav = document.getElementById('site-nav');
 
+  let paidNow = null;   // after paying: { order, email, access } (see showPaid)
   let paying = false;   // online payment on? Then some texts change (data-i18n-pay)
   const applyTexts = () => i18nEls.forEach((el) => {
     const pay = paying && el.dataset.i18nPay;
@@ -101,6 +102,7 @@
     applyTexts();
     if (lastMsg) showMsg(...lastMsg);
     applySettings(); // translated text may contain settings placeholders (batch date)
+    if (paidNow) renderPaid();
     document.title = t('meta.title');
     document.querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === next)));
     burger.setAttribute('aria-label', t(nav.classList.contains('is-open') ? 'aria.close' : 'aria.open'));
@@ -182,24 +184,70 @@
   const KEEP = 'aia-form';
   const noWindow = /Instagram|FBAN|FBAV|FB_IAB|Messenger|UCBrowser|Opera Mini/i.test(navigator.userAgent);
 
-  const showPaid = (paymentId) => {
-    paidBox.querySelector('[data-paid-id]').hidden = !paymentId;
-    paidBox.querySelector('[data-paid-ref]').textContent = paymentId || '';
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // The screen after paying. The browser that paid gets one button straight into the LMS, where a new student chooses
+  // a password (no email needed). Otherwise the steps with the LMS's email; students the LMS knows sign in.
+  function renderPaid() {
+    const { access, email } = paidNow;
+    const view = !access ? 'team' : access.state !== 'ready' ? access.state : access.account === 'new' && access.direct ? 'direct' : access.account;
+    paidBox.querySelectorAll('[data-paid-view]').forEach((x) => { x.hidden = x.dataset.paidView !== view; });
+    if (email) paidBox.querySelectorAll('[data-paid-email]').forEach((x) => { x.textContent = email; });
+    paidBox.querySelector('[data-paid-gmail]').hidden = !/@(gmail|googlemail)\.com$/i.test(email);
+    if (access && /^https?:\/\//.test(access.site)) paidBox.querySelectorAll('[data-paid-lms]').forEach((x) => { x.href = access.site + x.dataset.paidLms; });
+    paidBox.querySelector('[data-paid-wa]').classList.toggle('btn--yellow', view === 'team' || view === 'help');
+  }
+  paidBox.querySelectorAll('[data-paid-enter]').forEach((b) => b.addEventListener('click', async (e) => {
+    const me = paidNow;
+    if (!me || !me.access || !me.access.direct) return;   // a plain link to the sign-in page
+    e.preventDefault();
+    if (b.classList.contains('is-loading')) return;
+    b.classList.add('is-loading'); b.disabled = true;
+    track('start_learning');
+    try {
+      const { url } = await Store.payments.enter(me.order);
+      if (!/^https?:\/\//.test(url)) throw new Error('no address');
+      location.assign(url);
+      await wait(4000);                 // still here? then let them press again
+    } catch (err) {
+      console.error(err);
+      me.access.direct = false;         // the steps with the email instead
+      renderPaid();
+    }
+    b.classList.remove('is-loading'); b.disabled = false;
+  }));
+  // A named moment in Microsoft Clarity, never personal details. Does nothing when Clarity is off.
+  const track = (name) => { try { if (window.clarity) window.clarity('event', name); } catch { /* never in the way */ } };
+  const PAID = 'aia-paid';   // this tab remembers it, so reloading shows the steps again and not the payment form
+  const showPaid = async ({ order, id = '', email = '', access, quiet }) => {
+    const me = paidNow = { order, email, access };
+    try { if (order) sessionStorage.setItem(PAID, JSON.stringify({ order, id, email, at: Date.now() })); } catch { /* private mode */ }
+    paidBox.querySelector('[data-paid-id]').hidden = !id;
+    paidBox.querySelector('[data-paid-ref]').textContent = id;
+    renderPaid();
     form.hidden = true;
     paidBox.hidden = false;
-    paidBox.focus({ preventScroll: true });
-    paidBox.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+    if (!quiet) {
+      track('payment_done');
+      paidBox.focus({ preventScroll: true });
+      paidBox.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+    }
+    // The course is opened in the background, usually within a second or two
+    for (let i = 0; order && me.access && me.access.state === 'waiting' && i < 8; i++) {
+      await wait(i < 3 ? 1500 : 4000);
+      try { const r = await Store.payments.status(order); if (r.status === 'paid') me.access = r.access; } catch { /* asked again */ }
+      renderPaid();
+    }
+    if (me.access && me.access.state === 'waiting') { me.access.state = 'help'; renderPaid(); }
   };
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  /** Asks our server until the payment is confirmed. The last answer: 'paid', 'processing', 'created'… */
+  /** Asks our server until the payment is confirmed. The last answer: { status: 'paid' | 'processing' | 'created'…, access } */
   const pollStatus = async (orderId, tries) => {
-    let status = '';
+    let r = { status: '' };
     for (let i = 0; i < tries; i++) {
       if (i) await wait(4500);
-      try { status = (await Store.payments.status(orderId)).status; } catch (e) { if (e.status === 404) return 'created'; }
-      if (status === 'paid') break;
+      try { r = await Store.payments.status(orderId); } catch (e) { if (e.status === 404) return { status: 'created' }; }
+      if (r.status === 'paid') break;
     }
-    return status;
+    return r;
   };
   /** Opens the payment window. Settles when it is closed: { payment } or { closed: true } */
   const openCheckout = (order, person) => new Promise((resolve) => {
@@ -215,6 +263,7 @@
       // The page is left and loaded again: keep what they typed (this tab only), in case the payment fails
       try { sessionStorage.setItem(KEEP, JSON.stringify({ fields: [...new FormData(form)].filter(([k]) => k !== 'company'), ticket })); } catch { /* private mode */ }
     }
+    track('payment_opened');
     new window.Razorpay(options).open();
   });
 
@@ -229,26 +278,28 @@
       if (err.status === 400) ticket = null;   // the ticket ran out: the next try sends the form again
       return showMsg('pay.unavailable', false);
     }
-    if (order.status === 'paid') return showPaid('');
+    const paid = (r, id) => { showPaid({ order: order.order_id, id, email: person.email, access: r.access }); };
+    if (order.status === 'paid') return paid(order.order_id ? await pollStatus(order.order_id, 1) : {});
     if (order.status !== 'created') return showMsg('pay.slow', true);
     const result = await openCheckout(order, person);
     if (result.closed) {
       // A UPI app may have paid although the window was closed: ask before saying it failed
       showMsg('pay.confirming', true);
-      const status = await pollStatus(order.order_id, 1);
-      if (status === 'paid') return showPaid('');
+      const r = await pollStatus(order.order_id, 1);
+      if (r.status === 'paid') return paid(r);
       return showMsg('pay.closed', false);
     }
     showMsg('pay.confirming', true);
     const p = result.payment;
     try {
-      const { status } = await Store.payments.verify({ order_id: p.razorpay_order_id, payment_id: p.razorpay_payment_id, signature: p.razorpay_signature });
-      if (status === 'paid') return showPaid(p.razorpay_payment_id);
+      const r = await Store.payments.verify({ order_id: p.razorpay_order_id, payment_id: p.razorpay_payment_id, signature: p.razorpay_signature });
+      if (r.status === 'paid') return paid(r, p.razorpay_payment_id);
     } catch (err) {
       if (err.status === 400) return showMsg('pay.unverified', false);
       // no connection: keep asking below
     }
-    if (await pollStatus(order.order_id, 7) === 'paid') return showPaid(p.razorpay_payment_id);
+    const late = await pollStatus(order.order_id, 7);
+    if (late.status === 'paid') return paid(late, p.razorpay_payment_id);
     ticket = null;
     form.reset();
     form.querySelector('[data-actions]').hidden = true;   // nothing left to press: paying twice must not be easy
@@ -277,9 +328,18 @@
     (async () => {
       if (!/^order_\w+$/.test(backFrom)) return notPaid('pay.closed', false);
       showMsg('pay.confirming', true);
-      const status = await pollStatus(backFrom, 6);
-      if (status === 'paid') showPaid(''); else notPaid(status === 'created' ? 'pay.closed' : 'pay.slow', status !== 'created');
+      const r = await pollStatus(backFrom, 6);
+      const email = ((kept && kept.fields) || []).find(([k]) => k === 'email');
+      if (r.status === 'paid') showPaid({ order: backFrom, email: email ? email[1].trim() : '', access: r.access });
+      else notPaid(r.status === 'created' ? 'pay.closed' : 'pay.slow', r.status !== 'created');
     })();
+  } else {
+    // Reloaded after paying (within 2 hours, same tab)
+    let was = null;
+    try { was = JSON.parse(sessionStorage.getItem(PAID)); } catch { /* nothing kept */ }
+    if (was && /^order_\w+$/.test(was.order) && Date.now() - was.at < 2 * 3600e3) {
+      pollStatus(was.order, 1).then((r) => { if (r.status === 'paid') showPaid({ ...was, access: r.access, quiet: true }); });
+    }
   }
 
   form.addEventListener('submit', async (e) => {
@@ -326,6 +386,7 @@
       const same = JSON.stringify({ ...enquiry, attribution: 0, source: 0 });
       if (!pay || !ticket || ticket.same !== same) {
         const r = await Store.addLead(enquiry);
+        track('form_sent');
         ticket = pay && r && r.checkout ? { same, checkout: r.checkout } : null;
       }
       if (ticket) {

@@ -71,7 +71,7 @@ export function thanksMail(lead, site = {}, opts = {}) {
     steps: [
       { title: `Expect ${callOrWa} from us`, text: `Our admissions team will reach you ${replyTime}${lead.phone ? ' on the number you gave us' : ''}.` },
       { title: 'Get your questions answered', text: 'Fees, EMI options, the course language, what you will learn: ask us anything.' },
-      { title: 'Start learning right away', text: 'As soon as you pay, you get access to every recorded lesson. Learn at your own pace, any time, for a full year.' }
+      { title: 'Start learning right away', text: 'As soon as you pay, you get access to every recorded lesson. Learn at your own pace, any time, for 2 full years.' }
     ],
     rowsTitle: 'Your enquiry',
     rows: [
@@ -104,11 +104,12 @@ export function welcomeMail(lead, site = {}, opts = {}) {
     badge: "You're enrolled",
     title: name ? `Welcome aboard, ${name}!` : 'Welcome aboard!',
     intro: `You are now enrolled in AI for Accountants${plan ? ' (' + plan + ')' : ''}. We are glad to have you with us. Your recorded lessons are ready whenever you are.`,
-    aside: wantsMalayalam(lead.language) ? 'The Ai Accounting-ലേക്ക് സ്വാഗതം! കോഴ്സ് കാണാനുള്ള ലോഗിൻ വിവരങ്ങൾ ഞങ്ങൾ WhatsApp-ലും ഇമെയിലിലും അയയ്ക്കും.' : '',
+    aside: wantsMalayalam(lead.language) ? (opts.lmsUrl ? 'The Ai Accounting-ലേക്ക് സ്വാഗതം! പാസ്‌വേഡ് സെറ്റ് ചെയ്യാനുള്ള ലിങ്ക് മറ്റൊരു ഇമെയിലിൽ ലഭിക്കും. അത് തുറന്ന് പഠനം തുടങ്ങാം.' : 'The Ai Accounting-ലേക്ക് സ്വാഗതം! കോഴ്സ് കാണാനുള്ള ലോഗിൻ വിവരങ്ങൾ ഞങ്ങൾ WhatsApp-ലും ഇമെയിലിലും അയയ്ക്കും.') : '',
     stepsTitle: 'Getting started',
     steps: [
-      { title: 'Watch for your access details', text: 'We will send the link and login for your recorded lessons on WhatsApp and by email.' },
-      { title: 'Learn at your own pace', text: 'Watch the lessons any time, as often as you like, for a full year. Try each one in Excel as you go.' },
+      opts.lmsUrl ? { title: 'Choose your password', text: 'Your lessons are on Any Items, our learning site. New there? Open its email, "Activate your account", and press its button to choose your password. The link works for 3 days; after that, use "Forgot password" on the sign-in page. Already have an account there? Just sign in with this email address.' }
+        : { title: 'Watch for your access details', text: 'We will send the link and login for your recorded lessons on WhatsApp and by email.' },
+      { title: 'Learn at your own pace', text: 'Watch the lessons any time, as often as you like, for 2 full years. Try each one in Excel as you go.' },
       { title: 'Keep a laptop ready', text: 'A laptop or desktop with Excel and a free ChatGPT account is all you need. We will show you the rest.' },
       { title: c.wa || c.tel ? 'Save our number' : 'Stay in touch', text: c.phoneLabel ? `Save ${c.phoneLabel} so you never miss an update from us.` : 'Reply to this email any time you need help.' }
     ],
@@ -125,7 +126,8 @@ export function welcomeMail(lead, site = {}, opts = {}) {
       ] : [])
     ],
     buttons: [
-      c.wa ? { href: waLink(c.wa, `Hi, I just enrolled in AI for Accountants${name ? '. My name is ' + name : ''}.`), label: 'Message us on WhatsApp', tone: 'yellow' } : null,
+      opts.lmsUrl ? { href: opts.lmsUrl + '/login', label: 'Sign in to your course', tone: 'yellow' } : null,
+      c.wa ? { href: waLink(c.wa, `Hi, I just enrolled in AI for Accountants${name ? '. My name is ' + name : ''}.`), label: 'Message us on WhatsApp', tone: opts.lmsUrl ? 'white' : 'yellow' } : null,
       c.tel ? { href: 'tel:+' + c.tel, label: 'Call us', tone: 'white' } : null
     ].filter(Boolean),
     note: 'Stuck on a lesson or have a question? Reply to this email or message us on WhatsApp. We are happy to help.',

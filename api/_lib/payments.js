@@ -16,6 +16,7 @@ import { db, HttpError, ObjectId, phoneKey, normEmail, EMAIL_RE } from './core.j
 import { emit, leadPayload, encryptSecret, decryptSecret } from './events.js';
 import { updateLead } from './lead-update.js';
 import { notifyPayment } from './mail.js';
+import { grantForPayment, revokeForPayment } from './lms.js';
 import { PRODUCT, ORDER_RE, razorpayConfig, createOrder, orderPayments, capturePayment, fetchPayment, inr } from './razorpay.js';
 
 const OPEN = ['created', 'expired', 'review'];
@@ -54,7 +55,8 @@ export async function startPayment(rawTicket) {
   const mine = { lead_id, 'customer.email': email, mode };
 
   // Paid already? Only said to someone who knows both the phone number and the email of that payment.
-  if (await c.findOne({ ...mine, status: 'paid' }, { projection: { _id: 1 } })) return { status: 'paid' };
+  const paid = await c.findOne({ ...mine, status: 'paid' }, { projection: { order_id: 1 }, sort: { created_at: -1 } });
+  if (paid) return { status: 'paid', order_id: paid.order_id };
 
   // Same person, same price, still open: use that order again, so two tabs can't be charged twice
   const open = await c.findOne({ ...mine, status: 'created', amount: PRODUCT.amount, created_at: { $gt: minutes(-24 * 60) } }, { sort: { created_at: -1 } });
@@ -135,17 +137,19 @@ export async function recordPayment(doc, p) {
   return cur;
 }
 
-/** Refunds are made in Razorpay's dashboard; here we only record them. Access is not removed by itself. */
+/** Refunds are made in Razorpay's dashboard; here we record them. A full refund also closes the course in the LMS, if it was opened from here. */
 async function recordRefund(_id, total) {
   const c = await col();
   const before = await c.findOneAndUpdate({ _id, amount_refunded: { $lt: total } }, { $set: { amount_refunded: total, refunded_at: new Date(), updated_at: new Date() } }, { returnDocument: 'before' });
-  if (!before) return;   // already known
-  if (total >= (before.paid_amount || before.amount)) await c.updateOne({ _id, status: 'paid' }, { $set: { status: 'refunded' } });
+  await c.updateOne({ _id, status: 'paid', $expr: { $gte: ['$amount_refunded', { $ifNull: ['$paid_amount', '$amount'] }] } }, { $set: { status: 'refunded' } });
   const doc = await c.findOne({ _id });
+  // Before "already known": Razorpay repeats its message if we stopped half-way, and doing it twice changes nothing
+  const closed = doc.status === 'refunded' && await revokeForPayment(doc);
+  if (!before) return;   // already known
   const lead = await (await db()).collection('leads').findOne({ _id: doc.lead_id });
   await emit('payment.refunded', { payment: paymentPayload(doc), lead: lead ? leadPayload(lead) : null });
   if (lead) await updateLead(lead._id, {}, { label: 'Razorpay', via: 'payment' }, { appendNote: `Refunded ${inr(total)} (${doc.payment_id})` }).catch((e) => console.error('[payments] refund note:', e.message));
-  notifyPayment('refunded', paymentPayload(doc), doc.customer);
+  notifyPayment(closed ? 'refunded_closed' : 'refunded', paymentPayload(doc), doc.customer);
 }
 
 /** Asks Razorpay about an order and records the answer. Takes the money if the bank approved it but it was never captured. */
@@ -199,6 +203,9 @@ async function fulfil(doc) {
     if (!event) throw new Error('the payment event could not be saved');
     await step('event');
   }
+  // Their account and course in the LMS (sent in the background, see lms.js). For each payment, not for each change to
+  // "Enrolled": someone refunded who buys again, or a second person with the same phone, was Enrolled already.
+  if (!done.lms) { await grantForPayment(claimed, lead._id); await step('lms'); }
   if (!done.enrolled) {
     const again = await c.countDocuments({ lead_id: lead._id, mode: claimed.mode, status: 'paid', _id: { $ne: claimed._id } }, { limit: 1 });
     const note = `${claimed.mode === 'test' ? 'TEST payment: ' : ''}Paid ${inr(claimed.paid_amount)} online (${claimed.payment_id})`;

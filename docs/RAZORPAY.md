@@ -10,7 +10,7 @@ the first real payment. Do the steps in order.
 1. The student fills in the form and presses **Enroll and pay ₹1,499**. The enquiry is saved first, so you never lose a lead.
 2. Razorpay's payment window opens (UPI, card, net banking, wallet). Card and UPI details go only to Razorpay, never to your server.
 3. The server checks with Razorpay that the money really arrived. It never trusts the browser.
-4. The student is marked **Enrolled**. That sends the welcome email and tells your LMS (`student.enrolled`), the same as when you click Enrolled yourself.
+4. The student is marked **Enrolled**. That sends the welcome email and opens the course in your LMS ([LMS-CONNECTION.md](LMS-CONNECTION.md)), the same as when you click Enrolled yourself.
 
 Students with questions press **Enquire** instead: nothing is paid, and you get a normal enquiry.
 
@@ -150,7 +150,7 @@ It must say `Online payment: Razorpay on, LIVE mode`.
 ## Every day
 
 **Refund someone:** Razorpay → **Transactions → Payments** → open the payment → issue the refund. The site records it and
-emails you. It does **not** remove access by itself: change the status in Enquiries and in the LMS if needed.
+emails you. A **full** refund also closes the course in the LMS, if it is connected ([LMS-CONNECTION.md](LMS-CONNECTION.md)). The status in Enquiries stays: change it if needed.
 The website itself can't send money, on purpose: someone who steals an admin password can't refund anything.
 
 **Where you see payments in the admin panel**

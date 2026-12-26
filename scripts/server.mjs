@@ -18,6 +18,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { adminPathProblem, db, config } from '../api/_lib/core.js';
 import { r2Config, r2Problem, r2SelfTest } from '../api/_lib/storage.js';
 import { razorpayConfig, razorpayProblem } from '../api/_lib/razorpay.js';
+import { lmsConfig, lmsProblem } from '../api/_lib/lms.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PROD = process.env.NODE_ENV === 'production';
@@ -177,6 +178,10 @@ async function dispatchDue() {
     const { reconcilePayments } = await import('../api/_lib/payments.js');
     const p = await reconcilePayments();
     if (p.checked) console.log('[payments] checked', JSON.stringify(p));
+    // Course access the LMS hasn't confirmed yet
+    const { deliverLms } = await import('../api/_lib/lms.js');
+    const l = await deliverLms();
+    if (l.processed) console.log('[lms]', JSON.stringify(l));
   } catch (e) {
     console.error('[dispatch] failed:', e.message);
   } finally { dispatching = false; }
@@ -233,6 +238,9 @@ server.listen(PORT, HOST, () => {
     console.log(`Online payment: Razorpay on, ${pay.mode.toUpperCase()} mode${pay.mode === 'test' ? ' (no real money)' : ''}.`);
     if (!pay.webhookSecret) console.warn('Warning: RAZORPAY_WEBHOOK_SECRET is not set: payments are still found by our own check, but minutes later, and refunds are not noticed.');
   } else console.log('Online payment: off (no Razorpay keys). The form works as "we will call you".');
+  // Course access in the LMS (docs/LMS-CONNECTION.md)
+  if (lmsProblem()) console.warn('Warning: ' + lmsProblem());
+  else console.log(lmsConfig().enabled ? `LMS: on, students get course "${lmsConfig().course}" at ${lmsConfig().site}` : 'LMS: not connected. Give students their course login yourself.');
   if (DISPATCH_MINUTES > 0) {
     dispatchTimer = setInterval(dispatchDue, DISPATCH_MINUTES * 60_000);
     dispatchTimer.unref();

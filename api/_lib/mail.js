@@ -7,6 +7,7 @@ import { db, HttpError, EMAIL_RE, normEmail } from './core.js';
 import { encryptSecret, decryptSecret } from './events.js';
 import { renderEmail } from './mail-template.js';
 import { inr } from './razorpay.js';
+import { lmsConfig, lmsPlan } from './lms.js';
 import { STUDENT_KEYS, DEFAULT_STUDENT, DEFAULT_REPLY_TIME, thanksMail, welcomeMail } from './student-mail.js';
 import { ObjectId } from 'mongodb';
 
@@ -153,6 +154,7 @@ export const MAIL_KINDS = {
   team_repeat_lead: 'Team: enquiry again',
   team_enrolled: 'Team: enrolled',
   team_payment: 'Team: payment',
+  team_lms: 'Team: course access',
   student_thanks: 'Student: thank-you',
   student_welcome: 'Student: welcome',
   test: 'Test email',
@@ -265,7 +267,8 @@ export function paymentMail(kind, p, customer, siteUrl) {
     paid: { subject: `Payment received: ${name}`, badge: 'Paid online', intro: `paid ${inr(p.amount)}. They were already marked Enrolled, so no welcome email was sent.`, note: 'Nothing to do if they already have access to the lessons.' },
     twice: { subject: `Paid twice: ${name}`, badge: 'Check this payment', intro: `paid ${inr(p.amount)}, but had already paid before.`, note: 'If it was a mistake, refund one of the payments in the Razorpay dashboard: Transactions → Payments.' },
     review: { subject: `Check a payment: ${name}`, badge: 'Check this payment', intro: `paid ${p.currency === 'INR' ? inr(p.amount) : p.amount / 100 + ' ' + p.currency}, which is not the course price. They were NOT enrolled.`, note: 'Look at the payment in the Razorpay dashboard. Then refund it, or mark the person Enrolled in the admin panel.' },
-    refunded: { subject: `Refunded: ${name}`, badge: 'Refund', intro: `got ${inr(p.amount_refunded)} back.`, note: 'Their status and their access to the lessons did not change. If they should lose access, change it in the LMS and in Enquiries.' }
+    refunded: { subject: `Refunded: ${name}`, badge: 'Refund', intro: `got ${inr(p.amount_refunded)} back.`, note: 'Their status and their access to the lessons did not change. If they should lose access, change it in the LMS and in Enquiries.' },
+    refunded_closed: { subject: `Refunded: ${name}`, badge: 'Refund', intro: `got ${inr(p.amount_refunded)} back. Their course in the LMS is being closed.`, note: 'Their status in Enquiries did not change. If they should keep the course, open Enquiries and press "Give access".' }
   }[kind];
   const { html, text, attachments } = renderEmail({
     preheader: `${name} · ${inr(p.amount)}`, badge: c.badge, title: name, intro: `${name} ${c.intro}${p.mode === 'test' ? ' This was a TEST payment: no real money.' : ''}`,
@@ -285,6 +288,31 @@ export function notifyPayment(kind, payment, customer) {
       await sendMail(s, { to: s.notify_to, ...paymentMail(kind, payment, customer, s.site_url) }, { kind: 'team_payment' });
       await record(true);
     } catch (e) { console.error('[mail] payment notification failed:', e.message); await record(false, e.message); }
+  })().catch((e) => console.error('[mail]', e.message));
+  try { waitUntil(work); } catch { /* outside Vercel the promise simply runs on */ }
+  return work;
+}
+
+/** Course access that needs a person: a wrong setting, or the LMS refused the student. */
+export function lmsMail({ action, customer, error, again }, siteUrl) {
+  const name = String(customer.name || 'A student').trim();
+  const open = action === 'GRANT';
+  const { html, text, attachments } = renderEmail({
+    preheader: error, badge: 'Check the LMS', title: open ? `${name} has no course access yet` : `${name} still has course access`,
+    intro: open ? `${name} is enrolled, but the LMS did not open the course.` : `${name} was refunded, but the LMS did not close the course.`,
+    rows: [['Reason', error], ['Phone', customer.phone], ['Email', customer.email]],
+    note: (again ? 'We keep trying for about two days. ' : 'We stopped trying. ') + (open ? 'After fixing the reason, open Enquiries → Purchased and press "Try again".' : 'Close the course in the LMS console if it stays open.'),
+    siteUrl, footer: 'You get this because your address is in Admin → Site settings → Email notifications.'
+  });
+  return { subject: (open ? 'No course access: ' : 'Course not closed: ') + name, text, html, attachments, replyTo: customer.email };
+}
+/** Never throws, runs after the answer. Always sent when emails are on: a student is waiting. */
+export function notifyLms(info) {
+  const work = (async () => {
+    const s = await smtpDoc();
+    if (!s || !s.enabled || !s.host || !s.from_email || !(s.notify_to || []).length) return;
+    try { await sendMail(s, { to: s.notify_to, ...lmsMail(info, s.site_url) }, { kind: 'team_lms' }); await record(true); }
+    catch (e) { console.error('[mail] LMS notification failed:', e.message); await record(false, e.message); }
   })().catch((e) => console.error('[mail]', e.message));
   try { waitUntil(work); } catch { /* outside Vercel the promise simply runs on */ }
   return work;
@@ -322,7 +350,7 @@ export const SAMPLE_LEAD = {
 
 /** Builds the student email for an event (null when that event sends none). */
 export function studentMailFor(kind, lead, site, s, { payment } = {}) {
-  const opts = { siteUrl: s.site_url, payment, replyTime: s.reply_time || DEFAULT_REPLY_TIME };
+  const opts = { siteUrl: s.site_url, payment, replyTime: s.reply_time || DEFAULT_REPLY_TIME, lmsUrl: lmsConfig().enabled && lmsPlan(lead.plan) ? lmsConfig().site : '' };
   if (kind === 'new_lead' || kind === 'repeat_lead') return { key: 'student_thanks', mail: thanksMail(lead, site, opts) };
   if (kind === 'enrolled') return { key: 'student_welcome', mail: welcomeMail(lead, site, opts) };
   return null;
