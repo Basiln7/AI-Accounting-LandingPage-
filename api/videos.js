@@ -1,4 +1,4 @@
-// /api/videos — signed-in staff. The ad library used by prompt pages: videos and images.
+// /api/videos — signed-in staff. The library used by prompt pages and video pages: videos and images.
 //   GET                          list ads (and which pages use them)
 //   POST ?name=<file name>&label=<optional name, e.g. Ad 1>   upload: the raw file is the request body
 //                                (Content-Type video/mp4, video/webm, image/jpeg, image/png, image/webp or image/gif)
@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { handler, send, readJson, requireAdmin, toObjectId, query, HttpError, ObjectId } from './_lib/core.js';
-import { promptsDb, uploadDir, videoFile, maxVideoBytes, maxImageBytes, sniffVideo, sniffImage, VIDEO_TYPES, IMAGE_TYPES, forgetPrompt } from './_lib/prompts.js';
+import { promptsDb, uploadDir, videoFile, maxVideoBytes, maxImageBytes, sniffVideo, sniffImage, usesFile, VIDEO_TYPES, IMAGE_TYPES, forgetPrompt } from './_lib/prompts.js';
 import { videoToClient } from './prompts.js';
 import { r2Config, r2Problem, r2Put, r2Delete, mediaKey } from './_lib/storage.js';
 import { convertVideos, deleteWebFiles } from './_lib/video-web.js';
@@ -50,9 +50,9 @@ export default handler({
     const d = await promptsDb();
     const [videos, prompts] = await Promise.all([
       d.collection('videos').find().sort({ created_at: -1 }).toArray(),
-      d.collection('prompts').find({ video_id: { $ne: null } }, { projection: { slug: 1, video_id: 1 } }).toArray()
+      d.collection('prompts').find({}, { projection: { slug: 1, video_id: 1, main_video_id: 1 } }).toArray()
     ]);
-    send(res, 200, { videos: videos.map((v) => videoToClient(v, prompts.filter((p) => String(p.video_id) === String(v._id)).map((p) => p.slug))) });
+    send(res, 200, { videos: videos.map((v) => videoToClient(v, prompts.filter((p) => [p.video_id, p.main_video_id].some((id) => String(id) === String(v._id))).map((p) => p.slug))) });
   },
 
   async POST(req, res) {
@@ -110,7 +110,7 @@ export default handler({
     const d = await promptsDb();
     const v = await d.collection('videos').findOneAndUpdate({ _id }, { $set: { label } }, { returnDocument: 'after' });
     if (!v) throw new HttpError(404, 'Ad not found.');
-    const users = await d.collection('prompts').find({ video_id: _id }, { projection: { slug: 1 } }).toArray();
+    const users = await d.collection('prompts').find(usesFile(_id), { projection: { slug: 1 } }).toArray();
     send(res, 200, { video: videoToClient(v, users.map((u) => u.slug)) });
   },
 
@@ -118,8 +118,8 @@ export default handler({
     await requireAdmin(req);
     const _id = toObjectId(query(req).get('id'));
     const d = await promptsDb();
-    const users = await d.collection('prompts').find({ video_id: _id }, { projection: { slug: 1 } }).toArray();
-    if (users.length) throw new HttpError(409, 'This ad is used by: /' + users.map((u) => u.slug).join(', /') + '. Choose another ad (or "No ad") on those pages first.');
+    const users = await d.collection('prompts').find(usesFile(_id), { projection: { slug: 1 } }).toArray();
+    if (users.length) throw new HttpError(409, 'This file is used by: /' + users.map((u) => u.slug).join(', /') + '. Choose another one on those pages first, or delete the pages.');
     if (await d.collection('settings').findOne({ _id: 'site', intro_video: { $regex: '^/media/' + String(_id) + '\\.' } }, { projection: { _id: 1 } })) {
       throw new HttpError(409, 'This is the introduction video on the home page. Choose another one (or "No video") in Site settings first.');
     }

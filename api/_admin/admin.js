@@ -1365,9 +1365,9 @@
   // After a test or sample, refresh an open log so the new entry shows up
   const refreshOpenLogs = () => { if (!mlBox.hidden) loadMailLogs(); };
 
-  /* ---------- Prompt pages (/<slug>) and the ad library (videos and images) ---------- */
+  /* ---------- Prompt pages, video pages (/<slug>) and the library (videos and images) ---------- */
   const P = Store.prompts, V = Store.videos;
-  let promptData = { prompts: [], videos: [] };
+  let promptData = { prompts: [], video_pages: [], videos: [] };
   let editingPrompt = null;
   const origin = location.origin;
   $$('[data-origin]').forEach((n) => { n.textContent = origin; });
@@ -1397,26 +1397,32 @@
     catch (err) { toast('Could not load prompt pages: ' + err.message, true); }
   };
 
+  // The parts of a table row that prompt pages and video pages share
+  const pageControls = (p, onEdit) => {
+    const live = el('input', { type: 'checkbox', 'aria-label': 'Live' });
+    live.checked = p.published;
+    live.addEventListener('change', async () => {
+      try { await P.update(p.id, { published: live.checked }); p.published = live.checked; toast('/' + p.slug + (live.checked ? ' is live' : ' is hidden')); }
+      catch (err) { live.checked = !live.checked; toast(err.message, true); }
+    });
+    const copyLink = el('button', { class: 'btn btn--sm', type: 'button', text: 'Copy link' });
+    copyLink.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(pageUrl(p.slug)); toast('Link copied: ' + pageUrl(p.slug)); } catch (e) { toast(pageUrl(p.slug)); }
+    });
+    const edit = el('button', { class: 'btn btn--sm', type: 'button', text: 'Edit' });
+    edit.addEventListener('click', () => onEdit(p));
+    const del = el('button', { class: 'btn btn--danger btn--sm', type: 'button', text: 'Delete' });
+    del.addEventListener('click', async () => {
+      if (!confirm(`Delete the page /${p.slug}? Ads that link to it will show "not found".`)) return;
+      try { await P.remove(p.id); toast('Page deleted'); loadPrompts(); } catch (err) { toast(err.message, true); }
+    });
+    return { live, actions: el('div', { class: 'video-card__actions' }, [copyLink, edit, del]) };
+  };
+
   const renderPrompts = () => {
     const videoName = new Map(promptData.videos.map((v) => [v.id, v.name]));
     const rows = promptData.prompts.map((p) => {
-      const live = el('input', { type: 'checkbox', 'aria-label': 'Live' });
-      live.checked = p.published;
-      live.addEventListener('change', async () => {
-        try { await P.update(p.id, { published: live.checked }); p.published = live.checked; toast('/' + p.slug + (live.checked ? ' is live' : ' is hidden')); }
-        catch (err) { live.checked = !live.checked; toast(err.message, true); }
-      });
-      const copyLink = el('button', { class: 'btn btn--sm', type: 'button', text: 'Copy link' });
-      copyLink.addEventListener('click', async () => {
-        try { await navigator.clipboard.writeText(pageUrl(p.slug)); toast('Link copied: ' + pageUrl(p.slug)); } catch (e) { toast(pageUrl(p.slug)); }
-      });
-      const edit = el('button', { class: 'btn btn--sm', type: 'button', text: 'Edit' });
-      edit.addEventListener('click', () => openPrompt(p));
-      const del = el('button', { class: 'btn btn--danger btn--sm', type: 'button', text: 'Delete' });
-      del.addEventListener('click', async () => {
-        if (!confirm(`Delete the page /${p.slug}? Ads that link to it will show "not found".`)) return;
-        try { await P.remove(p.id); toast('Prompt page deleted'); loadPrompts(); } catch (err) { toast(err.message, true); }
-      });
+      const { live, actions } = pageControls(p, openPrompt);
       const watchedPct = p.stats.views ? Math.round(100 * p.stats.unlocks / p.stats.views) + '%' : '';
       return el('tr', {}, [
         el('td', { 'data-label': 'Page' }, [el('div', { class: 'prompt-cell' }, [
@@ -1429,11 +1435,30 @@
         el('td', { 'data-label': 'Watched', class: 'num', text: p.stats.unlocks + (watchedPct ? ' (' + watchedPct + ')' : '') }),
         el('td', { 'data-label': 'Copies', class: 'num', text: String(p.stats.copies) }),
         el('td', { 'data-label': 'Live' }, [live]),
-        el('td', { 'data-label': 'Actions' }, [el('div', { class: 'video-card__actions' }, [copyLink, edit, del])])
+        el('td', { 'data-label': 'Actions' }, [actions])
       ]);
     });
     $('[data-prompts]').replaceChildren(...rows);
     $('[data-prompts-empty]').hidden = rows.length > 0;
+
+    const vrows = promptData.video_pages.map((p) => {
+      const { live, actions } = pageControls(p, openVideoPage);
+      return el('tr', {}, [
+        el('td', { 'data-label': 'Page' }, [el('div', { class: 'prompt-cell' }, [
+          el('a', { href: '/' + p.slug, target: '_blank', rel: 'noopener', text: '/' + p.slug }),
+          p.title ? el('small', { text: p.title }) : null
+        ])]),
+        el('td', { 'data-label': 'Video', text: videoName.get(p.main_video_id) || '(missing)' }),
+        el('td', { 'data-label': 'Ad', text: p.video_id ? (videoName.get(p.video_id) || '(missing)') : 'No ad' }),
+        el('td', { 'data-label': 'Skip', class: 'num', text: p.video_id ? p.skip_seconds + ' s' : '—' }),
+        el('td', { 'data-label': 'Views', class: 'num', text: String(p.stats.views) }),
+        el('td', { 'data-label': 'Played', class: 'num', text: p.stats.plays + (p.stats.views ? ' (' + Math.round(100 * p.stats.plays / p.stats.views) + '%)' : '') }),
+        el('td', { 'data-label': 'Live' }, [live]),
+        el('td', { 'data-label': 'Actions' }, [actions])
+      ]);
+    });
+    $('[data-vpages]').replaceChildren(...vrows);
+    $('[data-vpages-empty]').hidden = vrows.length > 0;
 
     const cards = promptData.videos.map((v) => {
       const del = el('button', { class: 'btn btn--danger btn--sm', type: 'button', text: 'Delete' });
@@ -1507,18 +1532,21 @@
     if (focus) { block.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); desc.focus({ preventScroll: true }); }
   };
   $('[data-prompt-item-add]').addEventListener('click', () => addItem(undefined, true));
-  pForm.slug.addEventListener('input', () => {
-    const v = pForm.slug.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+/, '').replace(/-{2,}/g, '-');
-    if (v !== pForm.slug.value) pForm.slug.value = v;
+  const tidySlug = (input) => input.addEventListener('input', () => {
+    const v = input.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+/, '').replace(/-{2,}/g, '-');
+    if (v !== input.value) input.value = v;
   });
+  tidySlug(pForm.slug);
+  const slugTaken = (slug) => [...promptData.prompts, ...promptData.video_pages].some((x) => x.slug === slug);
+  const fileOption = (v) => el('option', { value: v.id, text: (v.kind === 'image' ? '🖼 ' : '🎬 ') + v.name + ' (' + mb(v.size) + ')' });
   const openPrompt = (p) => {
     editingPrompt = p || null;
     $('[data-prompt-title]').textContent = p ? 'Edit /' + p.slug : 'New prompt page';
     const sel = $('[data-prompt-video]');
     sel.replaceChildren(el('option', { value: '', text: 'No ad (show the prompts at once)' }),
-      ...promptData.videos.map((v) => el('option', { value: v.id, text: (v.kind === 'image' ? '🖼 ' : '🎬 ') + v.name + ' (' + mb(v.size) + ')' })));
+      ...promptData.videos.map(fileOption));
     const next = 'prompt' + (promptData.prompts.length + 1);
-    pForm.slug.value = p ? p.slug : (promptData.prompts.some((x) => x.slug === next) ? '' : next);
+    pForm.slug.value = p ? p.slug : (slugTaken(next) ? '' : next);
     pForm.title.value = p ? p.title : '';
     pForm.description.value = p ? p.description : '';
     itemsBox.replaceChildren();
@@ -1566,43 +1594,121 @@
     });
   });
 
-  /* Ad upload: a video or an image */
+  /* Uploads: a video or an image */
   const IMAGE_EXT = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
-  $('[data-video-file]').addEventListener('change', async (e) => {
-    const input = e.currentTarget;
-    const file = input.files && input.files[0];
-    input.value = '';
-    if (!file) return;
+  /** Checks the file, uploads it and shows the progress in "box". Returns the new library entry; throws a clear message. */
+  const uploadFile = async (file, box, { label = '', videoOnly = false } = {}) => {
     const ext = (file.name.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
     const isImage = /^image\/(jpeg|png|webp|gif)$/.test(file.type) || (!file.type && !!IMAGE_EXT[ext]);
     const isVideo = /^video\/(mp4|webm)$/.test(file.type) || (!file.type && /^(mp4|webm)$/.test(ext));
-    if (!isImage && !isVideo) {
-      toast(/\.mov$/i.test(file.name) || file.type === 'video/quicktime' ? 'This is an iPhone/QuickTime .mov file. Export or convert it to MP4 (H.264) first.'
+    if ((!isImage && !isVideo) || (isImage && videoOnly)) {
+      throw new Error(/\.mov$/i.test(file.name) || file.type === 'video/quicktime' ? 'This is an iPhone/QuickTime .mov file. Export or convert it to MP4 (H.264) first.'
         : /\.(heic|heif)$/i.test(file.name) || /heic|heif/.test(file.type) ? 'This is an iPhone HEIC photo. Save or export it as JPG first.'
-        : 'Choose an MP4 or WebM video, or a JPG, PNG, WebP or GIF image.', true);
-      return;
+        : videoOnly ? 'Choose an MP4 or WebM video.'
+        : 'Choose an MP4 or WebM video, or a JPG, PNG, WebP or GIF image.');
     }
     const maxMb = isImage ? (promptData.max_image_mb || 15) : (promptData.max_video_mb || 300);
     if (file.size > maxMb * 1048576) {
-      toast(isImage ? `The image is ${mb(file.size)}; the limit is ${maxMb} MB. Save it smaller (e.g. 1080 px wide JPG).` : `The video is ${mb(file.size)}; the limit is ${maxMb} MB. Compress it (e.g. 720p) and try again.`, true);
-      return;
+      throw new Error(isImage ? `The image is ${mb(file.size)}; the limit is ${maxMb} MB. Save it smaller (e.g. 1080 px wide JPG).` : `The video is ${mb(file.size)}; the limit is ${maxMb} MB. Compress it (e.g. 720p) and try again.`);
     }
-    const box = $('[data-upload]');
-    $('[data-upload-name]').textContent = $('[data-video-label]').value.trim() || file.name;
+    $('[data-upload-name]', box).textContent = label || file.name;
     box.hidden = false;
-    const show = (f) => { $('[data-upload-bar]').value = f; $('[data-upload-pct]').textContent = Math.round(f * 100) + '%'; };
+    // The last part (saving to cloud storage) has no progress of its own
+    const show = (f) => { $('[data-upload-bar]', box).value = f; $('[data-upload-pct]', box).textContent = f >= 1 ? 'Saving…' : Math.round(f * 100) + '%'; };
     show(0);
     try {
-      const labelIn = $('[data-video-label]');
-      const label = labelIn.value.trim();
       const typed = file.type ? file : new File([file], file.name, { type: IMAGE_EXT[ext] || (ext === 'webm' ? 'video/webm' : 'video/mp4') });
-      await V.upload(typed, show, label);
+      return (await V.upload(typed, show, label)).video;
+    } finally { box.hidden = true; }
+  };
+  const takeFile = (input) => { const f = input.files && input.files[0]; input.value = ''; return f; };
+  $('[data-video-file]').addEventListener('change', async (e) => {
+    const file = takeFile(e.currentTarget);
+    if (!file) return;
+    const labelIn = $('[data-video-label]');
+    try {
+      const v = await uploadFile(file, $('[data-upload]'), { label: labelIn.value.trim() });
       labelIn.value = '';
-      const what = isImage ? 'Image' : 'Video';
-      toast(label ? what + ' "' + label + '" uploaded' : what + ' uploaded');
+      toast((v.kind === 'image' ? 'Image' : 'Video') + (v.label ? ' "' + v.label + '"' : '') + ' uploaded');
       loadPrompts();
     } catch (err) { toast(err.message, true); }
-    finally { box.hidden = true; }
+  });
+
+  /* Video pages: add / edit dialog */
+  const vForm = $('[data-vpage-form]');
+  const vMsg = $('[data-vpage-msg]');
+  let editingVideoPage = null;
+  let vUpload = null;   // the select an upload is running for
+  tidySlug(vForm.slug);
+  const fillVideoSelects = () => {
+    const [main, ad] = [vForm.main_video_id, vForm.video_id], [m, a] = [main.value, ad.value];
+    main.replaceChildren(el('option', { value: '', text: 'Choose a video, or upload one →' }), ...promptData.videos.filter((v) => v.kind === 'video').map(fileOption));
+    ad.replaceChildren(el('option', { value: '', text: 'Choose an ad, or upload one →' }), ...promptData.videos.map(fileOption));
+    main.value = m; ad.value = a;
+  };
+  const showAdChoice = () => { $('[data-vpage-ad]').hidden = vForm.ad.value !== 'yes'; };
+  $$('input[name="ad"]', vForm).forEach((r) => r.addEventListener('change', showAdChoice));
+  const openVideoPage = (p) => {
+    editingVideoPage = p || null;
+    $('[data-vpage-title]').textContent = p ? 'Edit /' + p.slug : 'New video page';
+    vForm.reset();
+    fillVideoSelects();
+    let n = promptData.video_pages.length + 1;
+    while (slugTaken('video' + n)) n++;
+    vForm.slug.value = p ? p.slug : 'video' + n;
+    vForm.title.value = p ? p.title : '';
+    vForm.main_video_id.value = p ? p.main_video_id : '';
+    vForm.ad.value = p && p.video_id ? 'yes' : 'no';
+    vForm.video_id.value = p ? p.video_id : '';
+    vForm.skip_seconds.value = p ? p.skip_seconds : 5;
+    vForm.published.checked = p ? p.published : true;
+    showAdChoice();
+    const link = $('[data-vpage-open]');
+    link.hidden = !p; if (p) link.href = '/' + p.slug;
+    vMsg.textContent = '';
+    $('[data-vpage-dialog]').showModal();
+    vForm.main_video_id.focus();
+  };
+  $('[data-vpage-add]').addEventListener('click', () => openVideoPage(null));
+  $$('[data-vpage-file]').forEach((input) => input.addEventListener('change', async () => {
+    const file = takeFile(input), select = vForm[input.dataset.vpageFile];
+    if (!file) return;
+    vMsg.textContent = '';
+    if (vUpload) { vMsg.textContent = 'Wait until the first upload has finished.'; return; }
+    vUpload = select;
+    const page = editingVideoPage, save = $('[type="submit"]', vForm);
+    save.disabled = true;
+    try {
+      const v = await uploadFile(file, $('[data-vpage-upload]'), { videoOnly: select.name === 'main_video_id' });
+      await loadPrompts();
+      fillVideoSelects();
+      if (page === editingVideoPage) select.value = v.id;   // not when another page was opened meanwhile
+    } catch (err) { vMsg.textContent = err.message; }
+    finally { vUpload = null; save.disabled = false; }
+  }));
+  vForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (vUpload) return;
+    const withAd = vForm.ad.value === 'yes';
+    const skip = vForm.skip_seconds.value.trim() === '' ? 5 : Number(vForm.skip_seconds.value);
+    const data = {
+      kind: 'video', slug: vForm.slug.value.trim(), title: vForm.title.value.trim(), main_video_id: vForm.main_video_id.value,
+      video_id: withAd ? vForm.video_id.value : '', published: vForm.published.checked
+    };
+    if (withAd) data.skip_seconds = skip;
+    vMsg.textContent = '';
+    if (!data.main_video_id) { vMsg.textContent = 'Choose or upload the video for this page.'; vForm.main_video_id.focus(); return; }
+    if (!data.slug) { vMsg.textContent = 'Fill in the page address, e.g. video1.'; vForm.slug.focus(); return; }
+    if (withAd && !data.video_id) { vMsg.textContent = 'Choose or upload the ad, or pick "Without ad".'; vForm.video_id.focus(); return; }
+    if (withAd && (!Number.isInteger(skip) || skip < 0 || skip > 60)) { vMsg.textContent = 'Skip after: a whole number of seconds from 0 to 60.'; vForm.skip_seconds.focus(); return; }
+    await busy($('[type="submit"]', vForm), async () => {
+      try {
+        if (editingVideoPage) await P.update(editingVideoPage.id, data); else await P.create(data);
+        $('[data-vpage-dialog]').close();
+        toast(editingVideoPage ? 'Saved' : 'Page created: ' + pageUrl(data.slug));
+        loadPrompts();
+      } catch (err) { vMsg.textContent = err.message; }
+    });
   });
 
   /* ---------- Team: logins and roles (admins only) ---------- */

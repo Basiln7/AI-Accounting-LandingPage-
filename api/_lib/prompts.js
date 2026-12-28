@@ -1,4 +1,4 @@
-// Shared code for prompt pages (/<slug>) and their ad videos. See plan.md → "Feature: Prompt pages".
+// Shared code for prompt pages and video pages (/<slug>) and their ad videos. See plan.md → "Feature: Prompt pages".
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { db, config, adminPath, HttpError, ObjectId } from './core.js';
@@ -82,6 +82,29 @@ export function cleanPrompt(body, { partial = false } = {}) {
   return out;
 }
 
+/* Video pages (/<slug>): one video, with or without an ad before it. They live in the "prompts" collection with
+   kind "video", so an address can never belong to both a prompt page and a video page. */
+export const isVideoPage = (p) => p.kind === 'video';
+/** Same as cleanPrompt, for a video page. main_video_id = the video of the page, video_id = the ad before it ('' = no ad). */
+export function cleanVideoPage(body, { partial = false } = {}) {
+  const has = (k) => Object.prototype.hasOwnProperty.call(body, k);
+  const shared = {};
+  for (const k of ['slug', 'video_id', 'skip_seconds', 'published']) if (has(k)) shared[k] = body[k];
+  if (!partial) for (const [k, v] of [['slug', ''], ['video_id', ''], ['skip_seconds', 5], ['published', true]]) if (!has(k)) shared[k] = v;
+  const out = cleanPrompt(shared, { partial: true });
+  if (!partial || has('title')) {
+    if (body.title != null && typeof body.title !== 'string') throw new HttpError(400, 'Invalid form data.');
+    out.title = text(body.title, 140).trim();   // optional: without it the page shows only the video
+  }
+  if (!partial || has('main_video_id')) {
+    const v = body.main_video_id;
+    if (v === '' || v == null) throw new HttpError(400, 'Choose or upload the video for this page.');
+    if (typeof v !== 'string' || !ObjectId.isValid(v) || String(new ObjectId(v)) !== v) throw new HttpError(400, 'Invalid video.');
+    out.main_video_id = new ObjectId(v);
+  }
+  return out;
+}
+
 /** The prompts of a page, in order. Pages saved before multiple prompts existed have one "prompt". */
 export const promptItems = (p) => (Array.isArray(p.items) && p.items.length ? p.items : [{ description: '', prompt: p.prompt || '' }])
   .map((it) => ({ description: it.description || '', prompt: it.prompt }));
@@ -148,14 +171,18 @@ export async function promptsDb() {
   if (!indexes) {
     indexes = Promise.all([
       d.collection('prompts').createIndex({ slug: 1 }, { unique: true }),
-      d.collection('prompts').createIndex({ video_id: 1 })
+      d.collection('prompts').createIndex({ video_id: 1 }),
+      d.collection('prompts').createIndex({ main_video_id: 1 })
     ]).catch((e) => { indexes = null; throw e; });
   }
   await indexes;
   return d;
 }
 
-/** Published prompt page by address, cached for 20 s so 404 probes don't hit the database every time. */
+/** Pages that use a library file, as their ad or as their video. */
+export const usesFile = (id) => ({ $or: [{ video_id: id }, { main_video_id: id }] });
+
+/** Published prompt or video page by address, cached for 20 s so 404 probes don't hit the database every time. */
 const pageCache = new Map();
 export async function publishedPrompt(slug, { fresh = false } = {}) {
   const hit = pageCache.get(slug);

@@ -497,3 +497,19 @@ code { background: var(--paper); padding: 1px 6px; border-radius: 4px; }
 .lms-row { margin: 0 0 14px; }
 .lms-row[hidden] { display: none; }
 .lms-row .lms { max-width: none; }
+
+/* Video pages: the form, and the two "+ New" buttons */
+.page-adds { display: grid; gap: 12px; flex: none; }
+.vpage-form { display: grid; gap: 16px; }
+.vpage-form .field { margin-bottom: 0; min-width: 0; }
+.pick-row { display: flex; align-items: flex-end; gap: 12px; }
+.pick-row .field { flex: 1; }
+.pick-row .btn { flex: none; margin-bottom: 4px; }
+.upload-btn:focus-within { outline: 3px solid var(--blue); outline-offset: 2px; }
+.ad-choice { margin: 0; padding: 14px 16px 16px; border: var(--border); border-radius: 14px; background: #fffdf5; display: grid; gap: 10px; min-width: 0; }
+.ad-choice legend { padding: 0 6px; font-weight: 800; }
+.ad-choice__more { display: grid; gap: 14px; padding-top: 12px; border-top: 2px dashed var(--ink); }
+.ad-choice__skip input { max-width: 120px; }
+.vpage-form .upload-progress { margin-bottom: 0; }
+.vpage-form .upload-progress [data-upload-name] { min-width: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 600px) { .pick-row { flex-direction: column; align-items: stretch; } .page-adds { width: 100%; } }

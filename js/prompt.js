@@ -1,12 +1,15 @@
 /* Prompt page (/<slug>): shows the ad (a video, or an image) with a skip countdown, then the prompts, numbered
    1, 2, 3 … in the order they were added, each with its own Copy button.
    The server only releases the prompts after the skip time (see api/prompt.js), so this script can't be
-   tricked into showing them early. All text is inserted with textContent. */
+   tricked into showing them early. All text is inserted with textContent.
+   Video pages (api/_prompt/video.html) use this script too: their video takes the place of the prompts. */
 (() => {
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
   const slug = location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
   const box = $('[data-box]'), intro = $('[data-intro]'), video = $('[data-video]'), image = $('[data-image]'), skipBtn = $('[data-skip]');
+  const videoPage = document.body.hasAttribute('data-video-page');
+  const thing = videoPage ? 'video' : 'prompt';
   let data = null, prompts = [], canSkip = false, unlocking = false, countdownStarted = false;
   // true when the video/image pop-up couldn't be shown (e.g. hidden by a browser's ad blocker, like Opera's):
   // the countdown then runs inside the prompt box and the prompts open by themselves when it ends.
@@ -19,13 +22,13 @@
   /* Links to the course keep the ad's tracking tags, so an enquiry is credited to the right ad */
   const src = new URLSearchParams(location.search), keep = new URLSearchParams();
   for (const [k, v] of src) if (/^(utm_[a-z]+|gclid|fbclid|gbraid|wbraid|msclkid)$/i.test(k)) keep.set(k, v.slice(0, 200));
-  if (!keep.has('utm_content')) keep.set('utm_content', 'prompt-' + slug);
+  if (!keep.has('utm_content')) keep.set('utm_content', thing + '-' + slug);
   $$('[data-course]').forEach((a) => { a.href = '/?' + keep.toString() + '#pricing'; });
 
   const api = async (method, action, body) => {
     const url = '/api/prompt?slug=' + encodeURIComponent(slug) + (action ? '&action=' + action : '');
     const res = await fetch(url, {
-      method, credentials: 'same-origin', keepalive: action === 'copy',
+      method, credentials: 'same-origin', keepalive: action === 'copy' || action === 'play',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
       body: body ? JSON.stringify(body) : undefined
     });
@@ -79,6 +82,36 @@
     const first = $$('[data-copy]').find((b) => !b.hidden && !b.closest('[hidden]'));
     if (first) setTimeout(() => first.focus({ preventScroll: true }), 400);
   }
+
+  /* ---------- Video page: the video itself ---------- */
+  function revealVideo(main, autoplay) {
+    const player = $('[data-player]'), el = $('[data-main]'), play = $('[data-main-play]');
+    const fail = (text) => { box.hidden = true; showError(text); };
+    if (!main) { fail('This video is no longer available. See the course page for more.'); return; }
+    // The frame takes the shape of the video: from its picture (arrives first), else from the video itself
+    let shaped = false;
+    const shape = (w, h) => { if (!shaped && w && h) { shaped = true; player.style.setProperty('--ratio', (w / h).toFixed(4)); } };
+    if (main.files && main.files.poster) {
+      const pic = new Image();
+      pic.onload = () => shape(pic.naturalWidth, pic.naturalHeight);
+      pic.src = el.poster = main.files.poster;
+    }
+    el.addEventListener('loadedmetadata', () => shape(el.videoWidth, el.videoHeight));
+    let counted = false;
+    el.addEventListener('playing', () => {
+      play.hidden = true;
+      if (!counted) { counted = true; api('POST', 'play').catch(() => {}); }
+    });
+    el.addEventListener('error', () => { if (el.getAttribute('src')) showError('The video could not be loaded. Check your internet connection and reload the page.'); });
+    const start = () => { play.hidden = true; el.play().catch(() => { if (el.paused) play.hidden = false; }); };
+    play.addEventListener('click', () => { start(); el.focus({ preventScroll: true }); });
+    $('[data-locked]').hidden = true;
+    player.hidden = false;
+    VideoNet.use(el, main.files, main.url);
+    // After an ad the video follows by itself, with sound; if the browser refuses that, the Play button stays
+    if (autoplay) start();
+  }
+  const open = (r, afterAd) => (videoPage ? revealVideo(r.main, afterAd) : reveal(r.prompts));
 
   function followVisiblePrompt() {
     const btn = $('[data-sticky] [data-copy]');
@@ -163,15 +196,15 @@
     try {
       const r = await api('POST', 'unlock', { ticket: data.ticket });
       closeAd();
-      reveal(r.prompts);
+      open(r, true);
     } catch (e) {
       unlocking = false;
       if (e.status === 425) { setTimeout(() => { canSkip = true; unlock(); }, Math.min((e.data.wait_ms || 1000) + 300, 6000)); return; }
-      if (inline) { $('[data-locked-text]').textContent = 'Could not open the prompt. Check your connection.'; showRetry(); return; }
+      if (inline) { $('[data-locked-text]').textContent = 'Could not open the ' + thing + '. Check your connection.'; showRetry(); return; }
       if (e.status === 410) { location.reload(); return; }
       if (e.status === 404) {
         closeAd(); box.hidden = true;
-        showError('This prompt is no longer available. See the course page for more.');
+        showError('This ' + thing + ' is no longer available. See the course page for more.');
         return;
       }
       skipBtn.disabled = false;
@@ -229,7 +262,7 @@
     document.body.classList.add('is-intro');
     $('[data-count]').textContent = data.skip_seconds;
     const many = data.count > 1;
-    $('[data-intro-label]').textContent = (many ? 'Your ' + data.count + ' prompts are' : 'Your prompt is') + ' ready right after this ' + (isImage() ? 'ad' : 'video');
+    if (!videoPage) $('[data-intro-label]').textContent = (many ? 'Your ' + data.count + ' prompts are' : 'Your prompt is') + ' ready right after this ' + (isImage() ? 'ad' : 'video');
     watchIntro();
     if (isImage()) return showImageAd();
     // A picture at once, then the version that fits this phone's internet (js/video-net.js)
@@ -278,21 +311,24 @@
     }, 12000);
     try { data = await api('GET'); clearTimeout(slow); $('[data-error]').hidden = true; } catch (e) {
       clearTimeout(slow);
-      $('[data-title]').textContent = e.status === 404 ? 'Prompt not found' : 'Could not load the prompt';
-      showError(e.status === 404 ? 'This prompt is no longer available. See the course page for more.' : 'Check your internet connection and reload the page.');
+      $('[data-title]').textContent = e.status === 404 ? (videoPage ? 'Video' : 'Prompt') + ' not found' : 'Could not load the ' + thing;
+      $('[data-title]').hidden = false;
+      showError(e.status === 404 ? 'This ' + thing + ' is no longer available. See the course page for more.' : 'Check your internet connection and reload the page.');
       box.hidden = true;
       return;
     }
-    document.title = data.title + ' — The Ai Accounting';
+    if (data.title) document.title = data.title + ' — The Ai Accounting';
     $('[data-title]').textContent = data.title;
-    if (data.count > 1) {
+    $('[data-title]').hidden = !data.title;   // a video page may have no title: only the video then
+    if (videoPage) $('[data-locked-text]').textContent = 'The video starts after the short ad.';
+    else if (data.count > 1) {
       $('[data-box-title]').textContent = 'Your ' + data.count + ' prompts';
       $('[data-locked-text]').textContent = 'Your ' + data.count + ' prompts appear here after the short ' + (data.video && data.video.kind === 'image' ? 'ad' : 'video') + '.';
     } else if (data.video && data.video.kind === 'image') $('[data-locked-text]').textContent = 'Your prompt appears here after the short ad.';
     $('[data-title]').classList.toggle('has-ml', ml.test(data.title));
-    if (data.description) { $('[data-desc]').textContent = data.description; $('[data-desc]').hidden = false; $('[data-desc]').classList.toggle('has-ml', ml.test(data.description)); }
-    $('[data-slot="' + (data.copy_position === 'bottom' ? 'bottom' : 'top') + '"]').append(box);
+    if (data.description && !videoPage) { $('[data-desc]').textContent = data.description; $('[data-desc]').hidden = false; $('[data-desc]').classList.toggle('has-ml', ml.test(data.description)); }
+    if (!videoPage) $('[data-slot="' + (data.copy_position === 'bottom' ? 'bottom' : 'top') + '"]').append(box);
     if (data.video) showAd();
-    else if (Array.isArray(data.prompts)) reveal(data.prompts);
+    else if (videoPage || Array.isArray(data.prompts)) open(data, false);
   })();
 })();

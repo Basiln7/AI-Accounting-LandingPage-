@@ -210,3 +210,41 @@ a { color: inherit; }
   .p-foot { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---------- Video page (/<slug>, api/_prompt/video.html): only the video, in the same theme ---------- */
+.v-page .p-head { justify-content: center; }
+.v-page .p-logo img { width: clamp(120px, 13vw, 150px); }
+.v-main { width: min(1040px, 100% - 32px); margin-top: 16px; gap: 20px; }
+.v-title { text-align: center; text-wrap: balance; font-size: clamp(24px, 3.6vw, 40px); }
+.v-page .p-foot { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+/* --ratio (width / height) is set by js/prompt.js from the video's picture, so upright phone videos and wide
+   ones both fit the screen without black bars, and nothing jumps when the video loads */
+.v-player, .v-box__locked {
+  --ratio: 1.7778;
+  position: relative; margin: 0 auto; aspect-ratio: var(--ratio); overflow: hidden;
+  width: min(100%, calc(max(320px, 100vh - 300px) * var(--ratio)));
+  width: min(100%, calc(max(320px, 100dvh - 300px) * var(--ratio)));
+  background: #000; border: var(--border); border-radius: 22px; box-shadow: 10px 10px 0 var(--ink);
+}
+.v-player video { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.v-box__locked { display: grid; place-items: center; padding: 18px; color: var(--white); background: var(--ink); font-weight: 700; text-align: center; }
+.v-player__play {
+  position: absolute; top: 50%; left: 50%; width: 92px; height: 92px; margin: -46px 0 0 -46px; padding: 0;
+  display: grid; place-items: center; cursor: pointer; color: var(--ink);
+  background: var(--yellow); border: var(--border); border-radius: 50%; box-shadow: 5px 5px 0 var(--ink);
+  transition: transform .15s, box-shadow .15s;
+}
+.v-player__play svg { width: 46px; height: 46px; margin-left: 5px; fill: currentColor; }
+.v-player__play:hover { transform: translate(-2px, -2px); box-shadow: 7px 7px 0 var(--ink); }
+.v-player__play:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+@media (max-width: 700px) {
+  .v-main { width: calc(100% - 24px); margin-top: 14px; gap: 16px; }
+  .v-page .p-logo img { width: 120px; }
+  .v-player, .v-box__locked {
+    width: min(100%, calc(max(300px, 100vh - 250px) * var(--ratio)));
+    width: min(100%, calc(max(300px, 100dvh - 250px) * var(--ratio)));
+    border-radius: 18px; box-shadow: 6px 6px 0 var(--ink);
+  }
+  .v-player__play { width: 78px; height: 78px; margin: -39px 0 0 -39px; }
+  .v-player__play svg { width: 38px; height: 38px; }
+}

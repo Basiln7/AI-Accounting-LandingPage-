@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Video — The Ai Accounting</title>
+  <meta name="description" content="A video from The Ai Accounting." />
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#0B2BD6" />
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+Chettan+2:wght@600;800&family=Bowlby+One&family=DM+Sans:opsz,wght@9..40,400..800&family=Noto+Sans+Malayalam:wght@400..800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/prompt.css?v=5" />
+</head>
+<!-- Video page (/<slug>, made in Admin → Prompts): one video, with or without an ad before it. Same script as the
+     prompt page (js/prompt.js); the video takes the place of the prompt box. -->
+<body class="v-page" data-video-page>
+  <header class="p-head">
+    <a href="/" class="p-logo" data-course aria-label="The Ai Accounting — course page">
+      <img src="/assets/logo-small.webp" alt="The Ai Accounting" width="450" height="350" />
+    </a>
+  </header>
+
+  <main class="p-main v-main" id="main">
+    <h1 class="p-title v-title" data-title hidden></h1>
+
+    <section class="v-box" data-box aria-label="Video">
+      <p class="v-box__locked" data-locked><span data-locked-text>Loading the video…</span></p>
+      <div class="v-player" data-player hidden>
+        <video data-main playsinline controls preload="auto"></video>
+        <button class="v-player__play" type="button" data-main-play aria-label="Play video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></button>
+      </div>
+    </section>
+
+    <p class="p-error" data-error role="alert" hidden></p>
+    <noscript><p class="p-error">This page needs JavaScript to show the video. Turn it on, or open the link in Chrome.</p></noscript>
+  </main>
+
+  <!-- Ad before the video: a video, or an image shown for the skip time -->
+  <div class="p-intro" data-intro role="dialog" aria-modal="true" aria-label="Short ad from The Ai Accounting" hidden>
+    <div class="p-intro__frame">
+      <video class="p-intro__video" data-video playsinline muted preload="auto"></video>
+      <img class="p-intro__image" data-image alt="Ad from The Ai Accounting" hidden />
+      <button class="p-intro__play" type="button" data-play hidden>▶ Play video</button>
+      <button class="p-intro__sound" type="button" data-sound>🔇 Tap for sound</button>
+      <div class="p-intro__progress" aria-hidden="true"><i data-progress></i></div>
+      <div class="p-intro__bar">
+        <span class="p-intro__label" data-intro-label>Your video starts right after this ad</span>
+        <button class="p-intro__skip" type="button" data-skip disabled>Skip in <b data-count>5</b></button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="p-foot">
+    <p>© <span data-year></span> The Ai Accounting · <a href="/" data-course>AI for Accountants course</a></p>
+  </footer>
+
+  <script src="/js/video-net.js?v=1" defer></script>
+  <script src="/js/prompt.js?v=7" defer></script>
+</body>
+</html>

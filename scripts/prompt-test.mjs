@@ -1,4 +1,4 @@
-// Tests for prompt pages (/<slug>) and ad videos, against a LOCAL dev server with a throwaway database.
+// Tests for prompt pages and video pages (/<slug>) and ad videos, against a LOCAL dev server with a throwaway database.
 //   Terminal 1:  $env:PORT=5199; $env:MONGODB_DB="aiaccounting_test"; $env:TRUST_PROXY="1"; npm run dev
 //   Terminal 2:  $env:BASE="http://localhost:5199"; npm run test:prompts
 // Needs TEST_ADMIN_EMAIL / TEST_ADMIN_PASSWORD and ADMIN_PATH. Optional TEST_VIDEO=<path to an .mp4> (else a
@@ -266,6 +266,68 @@ check('skip time 0 → prompt at once', r.data?.prompts?.[0]?.prompt === PROMPT,
   await call('DELETE', '/api/prompts?id=' + pageI.id);
   r = await call('DELETE', '/api/videos?id=' + img.id);
   check('unused image deleted', r.status === 200, r.status);
+}
+
+// --- Video pages: one video, with or without an ad before it
+{
+  const slugV = slugA + '-video';
+  r = await upload(videoBuf, 'video/mp4', 'main.mp4');
+  const main = r.data?.video;
+  r = await upload(Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), crypto.randomBytes(200)]), 'image/png', 'pic.png');
+  const pic = r.data?.video;
+  const make = (extra, opts) => call('POST', '/api/prompts', { kind: 'video', slug: slugV, main_video_id: main.id, ...extra }, opts);
+  r = await make({}, { auth: false });
+  check('video page: creating needs login', r.status === 401, r.status);
+  for (const [why, extra] of [['no video', { main_video_id: '' }], ['missing video', { main_video_id: '0'.repeat(24) }], ['an image as the video', { main_video_id: pic.id }],
+    ['operator as the video', { main_video_id: { $ne: null } }], ['operator as the title', { title: { $ne: 1 } }], ['missing ad', { video_id: '0'.repeat(24) }], ['the same file as ad and video', { video_id: main.id }],
+    ['skip time over 60 s', { video_id: video.id, skip_seconds: 61 }], ['reserved address', { slug: 'admin' }]]) {
+    r = await make(extra);
+    check('video page refused: ' + why, r.status === 400 && !!r.data?.error, r.status + ' ' + r.text.slice(0, 100));
+  }
+  r = await make({ slug: slugA });
+  check('video page cannot take the address of a prompt page', r.status === 409, r.status);
+  r = await make({});
+  let vp = r.data?.video_page;
+  check('video page without ad created (no title needed)', r.status === 201 && vp?.slug === slugV && vp.title === '' && vp.video_id === '' && vp.published === true, r.status + ' ' + r.text.slice(0, 160));
+  r = await call('POST', '/api/prompts', { slug: slugV, title: 'T', prompt: 'P' });
+  check('prompt page cannot take the address of a video page', r.status === 409, r.status);
+  r = await call('GET', '/' + slugV, undefined, { auth: false });
+  check('its address serves the video page', r.status === 200 && /data-video-page/.test(r.text) && !/data-items/.test(r.text), r.status);
+  r = await call('GET', '/' + slugA, undefined, { auth: false });
+  check('prompt pages still get the prompt page', r.status === 200 && /data-items/.test(r.text) && !/data-video-page/.test(r.text), r.status);
+  r = await call('GET', '/api/prompt?slug=' + slugV, undefined, { auth: false });
+  check('without ad: the video at once', r.status === 200 && r.data.video === null && r.data.main?.url === main.url && r.data.skip_seconds === 0 && !('prompts' in r.data), r.text.slice(0, 200));
+  r = await call('POST', '/api/prompt?slug=' + slugV + '&action=play', {}, { auth: false });
+  check('play counted', r.status === 200, r.status);
+  r = await call('POST', '/api/prompt?slug=' + slugV + '&action=copy', {}, { auth: false });
+  check('"copy" is not an action of video pages', r.status === 400, r.status);
+  r = await call('POST', '/api/prompt?slug=' + slugA + '&action=play', {}, { auth: false });
+  check('"play" is not an action of prompt pages', r.status === 400, r.status);
+  r = await call('PATCH', '/api/prompts?id=' + vp.id, { video_id: main.id });
+  check('edit: the page\'s own video refused as its ad', r.status === 400, r.status);
+  r = await call('PATCH', '/api/prompts?id=' + vp.id, { video_id: pic.id, skip_seconds: 2, title: 'വീഡിയോ 1' });
+  vp = r.data?.video_page;
+  check('edit: ad added, title in Malayalam', r.status === 200 && vp?.video_id === pic.id && vp.skip_seconds === 2 && vp.title === 'വീഡിയോ 1', r.status + ' ' + r.text.slice(0, 160));
+  r = await call('GET', '/api/prompt?slug=' + slugV, undefined, { auth: false });
+  const tv = r.data?.ticket;
+  check('with ad: only the ad, the video is not given yet', r.data?.video?.url === pic.url && r.data.skip_seconds === 2 && !('main' in r.data) && !r.text.includes(main.id), r.text.slice(0, 200));
+  r = await call('POST', '/api/prompt?slug=' + slugV + '&action=unlock', { ticket: tv }, { auth: false });
+  check('with ad: too early → 425', r.status === 425, r.status);
+  await sleep(1600);
+  r = await call('POST', '/api/prompt?slug=' + slugV + '&action=unlock', { ticket: tv }, { auth: false });
+  check('with ad: the video after the skip time', r.status === 200 && r.data?.main?.url === main.url, r.status + ' ' + r.text.slice(0, 120));
+  r = await call('GET', '/api/prompts');
+  const row = r.data?.video_pages?.find((p) => p.slug === slugV);
+  check('admin list: video pages apart from prompt pages, with statistics', row?.stats.views === 2 && row.stats.plays === 1 && !r.data.prompts.some((p) => p.slug === slugV), JSON.stringify(row));
+  check('library shows both files are used', [main.id, pic.id].every((id) => r.data?.videos?.find((v) => v.id === id)?.used_by.includes(slugV)));
+  r = await call('DELETE', '/api/videos?id=' + main.id);
+  check('the video of a page cannot be deleted', r.status === 409 && r.data.error.includes(slugV), r.status);
+  r = await call('PATCH', '/api/prompts?id=' + vp.id, { published: false });
+  const hid = await call('GET', '/' + slugV, undefined, { auth: false });
+  check('hidden video page → 404', r.status === 200 && hid.status === 404, r.status + '/' + hid.status);
+  r = await call('DELETE', '/api/prompts?id=' + vp.id);
+  check('video page deleted', r.status === 200, r.status);
+  for (const v of [main, pic]) { r = await call('DELETE', '/api/videos?id=' + v.id); check('its file can be deleted now', r.status === 200, r.status); }
 }
 
 // --- Clean up (and the "in use" rule)
