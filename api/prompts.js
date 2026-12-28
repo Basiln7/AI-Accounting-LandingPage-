@@ -6,6 +6,7 @@
 //   DELETE ?id=…     delete a page
 import { handler, send, readJson, requireAdmin, toObjectId, query, HttpError } from './_lib/core.js';
 import { cleanPrompt, promptsDb, forgetPrompt, videoUrl, maxVideoBytes, maxImageBytes, promptItems, mediaKind } from './_lib/prompts.js';
+import { canConvert, webUrls } from './_lib/video-web.js';
 
 const iso = (d) => (d instanceof Date ? d.toISOString() : null);
 const toClient = (p) => ({
@@ -17,7 +18,9 @@ const toClient = (p) => ({
 });
 export const videoToClient = (v, usedBy = []) => ({
   // name: the admin's own name for the ad (e.g. "Ad 1"), or the file name when none was given
-  id: String(v._id), kind: mediaKind(v.mime), name: v.label || v.original_name, label: v.label || '', file_name: v.original_name, type: v.mime, size: v.size, url: videoUrl(v), storage: v.storage === 'r2' ? 'r2' : 'local', created_at: iso(v.created_at), used_by: usedBy
+  id: String(v._id), kind: mediaKind(v.mime), name: v.label || v.original_name, label: v.label || '', file_name: v.original_name, type: v.mime, size: v.size, url: videoUrl(v), storage: v.storage === 'r2' ? 'r2' : 'local', created_at: iso(v.created_at), used_by: usedBy,
+  // small versions for slow phones: waiting | working | ready | failed (api/_lib/video-web.js)
+  web: mediaKind(v.mime) === 'video' ? { status: v.web?.status || 'waiting', files: webUrls(v), low_size: v.web?.low?.size, high_size: v.web?.high?.size, error: v.web?.error } : undefined
 });
 
 async function assertVideo(d, videoId) {
@@ -40,7 +43,7 @@ export default handler({
     ]);
     const used = new Map();
     prompts.forEach((p) => { if (p.video_id) { const k = String(p.video_id); used.set(k, [...(used.get(k) || []), p.slug]); } });
-    send(res, 200, { prompts: prompts.map(toClient), videos: videos.map((v) => videoToClient(v, used.get(String(v._id)) || [])), max_video_mb: Math.round(maxVideoBytes() / 1048576), max_image_mb: Math.round(maxImageBytes() / 1048576) });
+    send(res, 200, { prompts: prompts.map(toClient), videos: videos.map((v) => videoToClient(v, used.get(String(v._id)) || [])), max_video_mb: Math.round(maxVideoBytes() / 1048576), max_image_mb: Math.round(maxImageBytes() / 1048576), can_convert: await canConvert() });
   },
 
   async POST(req, res) {

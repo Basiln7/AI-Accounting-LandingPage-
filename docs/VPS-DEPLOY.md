@@ -28,7 +28,7 @@ Log in as the user the provider gave you: `ssh root@<server-ip>` or `ssh ubuntu@
 ```bash
 # Updates, plus automatic security updates from now on
 sudo apt update && sudo apt -y upgrade
-sudo apt -y install unattended-upgrades ufw fail2ban git curl
+sudo apt -y install unattended-upgrades ufw fail2ban git curl ffmpeg   # ffmpeg: fast videos for slow phones (docs/VIDEO-SPEED.md)
 sudo dpkg-reconfigure -f noninteractive unattended-upgrades
 
 # Your own login user (skip if you already log in as a normal user with sudo)

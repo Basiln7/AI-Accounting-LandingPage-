@@ -60,6 +60,7 @@
       const out = { ...DEFAULTS };
       SETTING_KEYS.forEach((k) => { if (s && s[k]) out[k] = s[k]; });
       if (s && s.online_payment === true) { out.online_payment = true; out.price = s.price; }
+      if (s && s.intro_files) out.intro_files = s.intro_files;
       return out;
     },
     async saveSettings(s) { return request('PUT', 'settings', cleanSettings(s)); },

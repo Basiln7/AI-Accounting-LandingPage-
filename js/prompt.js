@@ -232,7 +232,9 @@
     $('[data-intro-label]').textContent = (many ? 'Your ' + data.count + ' prompts are' : 'Your prompt is') + ' ready right after this ' + (isImage() ? 'ad' : 'video');
     watchIntro();
     if (isImage()) return showImageAd();
-    video.src = data.video.url;
+    // A picture at once, then the version that fits this phone's internet (js/video-net.js)
+    if (data.video.files && data.video.files.poster) video.poster = data.video.files.poster;
+    VideoNet.use(video, data.video.files, data.video.url);
     video.addEventListener('playing', startCountdown, { once: true });
     video.addEventListener('timeupdate', () => {
       if (video.duration) $('[data-progress]').style.width = (100 * video.currentTime / video.duration) + '%';
@@ -243,7 +245,7 @@
     });
     video.addEventListener('error', startCountdown);   // a broken video never blocks the prompt
     setTimeout(startCountdown, 4000);                   // nor does a slow connection
-    video.play().catch(() => { $('[data-play]').hidden = false; });
+    video.play().catch(() => { if (video.paused) $('[data-play]').hidden = false; });   // not when only the version was changed
     skipBtn.addEventListener('click', unlock);
     if (data.skip_seconds === 0) startCountdown();     // skip time 0: the video plays, Skip is ready at once
     skipBtn.focus({ preventScroll: true });

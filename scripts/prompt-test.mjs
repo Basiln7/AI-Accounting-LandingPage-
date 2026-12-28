@@ -95,6 +95,30 @@ for (const bad of ['/media/../.env.local', '/media/' + video.id + '.webm', '/med
   check('no file served for ' + bad, r.status === 404, r.status);
 }
 
+// --- Small versions for slow phones (needs ffmpeg on the test server, and a real video in TEST_VIDEO)
+r = await call('GET', '/api/prompts');
+const small = {};
+if (r.data?.can_convert && process.env.TEST_VIDEO) {
+  let w;
+  for (let i = 0; i < 90; i++) {
+    w = (await call('GET', '/api/prompts')).data?.videos?.find((v) => v.id === video.id)?.web;
+    if (w?.status === 'ready' || w?.status === 'failed') break;
+    await sleep(1000);
+  }
+  check('small versions made after the upload', w?.status === 'ready' && w.low_size > 0 && w.high_size > w.low_size, JSON.stringify(w));
+  Object.assign(small, w?.files);
+  for (const [n, type] of [['low', 'video/mp4'], ['high', 'video/mp4'], ['poster', 'image/jpeg']]) {
+    r = await call('GET', small[n] || '/media/x', undefined, { auth: false, headers: { Range: 'bytes=0-99' } });
+    check(`"${n}" version plays publicly`, r.status === 206 && r.res.headers.get('content-type') === type && r.res.headers.get('content-length') === '100', r.status + ' ' + r.res.headers.get('content-type'));
+  }
+  const head = small.low ? Buffer.from(await (await fetch(BASE + small.low)).arrayBuffer()) : Buffer.alloc(0);
+  check('its index comes first, so it plays while downloading', head.indexOf('moov') > 0 && head.indexOf('moov') < head.indexOf('mdat'));
+  for (const bad of ['-low.webm', '-low.jpg', '-poster.mp4', '-huge.mp4']) {
+    r = await call('GET', '/media/' + video.id + bad, undefined, { auth: false });
+    check('no file served for ' + bad, r.status === 404, r.status);
+  }
+} else console.log('  (small versions not tested: needs ffmpeg and TEST_VIDEO)');
+
 // --- Page addresses
 for (const [slug, why] of [['api', 'reserved'], ['admin', 'reserved'], ['a', 'too short'], ['-x', 'leading dash'], ['x/y', 'slash'], ['x.html', 'dot'], [process.env.ADMIN_PATH || 'console-xxxxxxxxxxxxx', 'admin path']]) {
   r = await call('POST', '/api/prompts', { slug, title: 'T', prompt: 'P' });
@@ -256,6 +280,10 @@ r = await call('DELETE', '/api/videos?id=' + video.id);
 check('unused video deleted', r.status === 200, r.status);
 r = await call('GET', video.url, undefined, { auth: false });
 check('deleted video no longer served', r.status === 404, r.status);
+if (small.low) {
+  r = await call('GET', small.low, undefined, { auth: false });
+  check('its small versions are gone too', r.status === 404, r.status);
+}
 await call('DELETE', '/api/auth');
 
 console.log(failed ? `\n${failed} FAILED, ${passed} passed` : `\nAll ${passed} checks passed`);

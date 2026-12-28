@@ -4,6 +4,7 @@
 import { handler, send, readJson, db, requireFullAdmin, cleanSettings, SETTING_KEYS, HttpError, ObjectId } from './_lib/core.js';
 import { kickDue } from './_lib/events.js';
 import { razorpayConfig, PRODUCT, inr } from './_lib/razorpay.js';
+import { webUrls } from './_lib/video-web.js';
 
 const DOC_ID = 'site';
 
@@ -13,6 +14,11 @@ export default handler({
     const doc = (await (await db()).collection('settings').findOne({ _id: DOC_ID })) || {};
     const out = {};
     for (const k of SETTING_KEYS) if (typeof doc[k] === 'string') out[k] = doc[k];
+    if (/^\/media\/[a-f0-9]{24}\./.test(out.intro_video || '')) {
+      // Its small versions for slow phones, once they are made
+      const files = webUrls(await (await db()).collection('videos').findOne({ _id: new ObjectId(out.intro_video.slice(7, 31)) }, { projection: { web: 1 } }));
+      if (files) out.intro_files = files;
+    }
     if (razorpayConfig().enabled) Object.assign(out, { online_payment: true, price: inr(PRODUCT.amount) });
     // Browsers never cache (so admin changes show on the next visit); Vercel's CDN
     // caches for 30s so traffic spikes don't hit MongoDB. Admin adds ?t= to bypass it.

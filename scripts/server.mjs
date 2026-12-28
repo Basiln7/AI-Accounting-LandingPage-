@@ -19,6 +19,7 @@ import { adminPathProblem, db, config } from '../api/_lib/core.js';
 import { r2Config, r2Problem, r2SelfTest } from '../api/_lib/storage.js';
 import { razorpayConfig, razorpayProblem } from '../api/_lib/razorpay.js';
 import { lmsConfig, lmsProblem } from '../api/_lib/lms.js';
+import { canConvert, convertVideos } from '../api/_lib/video-web.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PROD = process.env.NODE_ENV === 'production';
@@ -168,6 +169,7 @@ let dispatchTimer = null, dispatching = false;
 async function dispatchDue() {
   if (dispatching) return;
   dispatching = true;
+  convertVideos();   // not awaited: takes minutes
   try {
     const { deliverDue } = await import('../api/_lib/events.js');
     const r = await deliverDue({ limit: 100, deadlineMs: 50_000 });
@@ -231,6 +233,11 @@ server.listen(PORT, HOST, () => {
     r2SelfTest().then(() => console.log(`Ad media storage: Cloudflare R2 (bucket "${r2Config().bucket}") — connected.`))
       .catch((e) => console.error('Ad media storage: Cloudflare R2 check FAILED — ' + e.message));
   } else console.warn('Warning: Cloudflare R2 is not set up (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET): ad uploads are refused until it is.');
+  // Small versions of the videos for slow phones (docs/VIDEO-SPEED.md)
+  canConvert().then((ok) => {
+    if (ok) { console.log('Video versions for slow phones: on (ffmpeg).'); setTimeout(convertVideos, 5000).unref(); }
+    else console.warn('Warning: ffmpeg is not installed, so visitors get the original (big) videos. On the server: sudo apt install ffmpeg');
+  });
   // Online payment (docs/RAZORPAY.md)
   const pay = razorpayConfig();
   if (razorpayProblem()) console.warn('Warning: ' + razorpayProblem());

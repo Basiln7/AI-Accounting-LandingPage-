@@ -6,6 +6,7 @@
 //   POST ?slug=…&action=copy        counts a copy (statistics)
 import { handler, send, readJson, query, HttpError } from './_lib/core.js';
 import { SLUG_RE, publishedPrompt, promptsDb, issueTicket, ticketWait, videoUrl, promptItems, mediaKind } from './_lib/prompts.js';
+import { webUrls } from './_lib/video-web.js';
 
 async function load(req) {
   const slug = String(query(req).get('slug') || '').toLowerCase();
@@ -28,7 +29,7 @@ export default handler({
     await bump(p, 'views');
     send(res, 200, {
       slug: p.slug, title: p.title, description: p.description || '', copy_position: p.copy_position || 'top',
-      video: video ? { url: videoUrl(video), type: video.mime, kind: mediaKind(video.mime) } : null,
+      video: video ? { url: videoUrl(video), type: video.mime, kind: mediaKind(video.mime), files: webUrls(video) } : null,
       skip_seconds: skip,
       count: items.length,
       ticket: issueTicket(p.slug),

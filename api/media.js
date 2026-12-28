@@ -1,4 +1,5 @@
-// /media/<id>.<mp4|webm|jpg|png|webp|gif> — serves uploaded ads (videos and images). Supports HTTP Range requests, which browsers use to
+// /media/<id>.<mp4|webm|jpg|png|webp|gif> — serves uploaded ads (videos and images), and the small versions of a
+// video: <id>-low.mp4, <id>-high.mp4, <id>-poster.jpg (api/_lib/video-web.js). Supports HTTP Range requests, which browsers use to
 // seek and which iPhones require before they play a video at all. Only files listed in the videos
 // collection are served; the path is built from a database id, never from the request.
 import fs from 'node:fs';
@@ -7,22 +8,25 @@ import { ObjectId } from './_lib/core.js';
 import { Readable } from 'node:stream';
 import { promptsDb, videoFile, EXT_TYPES } from './_lib/prompts.js';
 import { r2Get, mediaKey, publicMediaUrl } from './_lib/storage.js';
+import { webFile } from './_lib/video-web.js';
 
 function notFound(res) { res.statusCode = 404; res.setHeader('Content-Type', 'text/plain'); res.end('Not found'); }
 
 export default async function media(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.statusCode = 405; res.setHeader('Allow', 'GET, HEAD'); return res.end(); }
-  const m = new URL(req.url, 'http://x').pathname.match(/^\/media\/([a-f0-9]{24})\.(mp4|webm|jpg|png|webp|gif)$/);
+  const m = new URL(req.url, 'http://x').pathname.match(/^\/media\/([a-f0-9]{24})(?:-(low|high|poster))?\.(mp4|webm|jpg|png|webp|gif)$/);
   if (!m) return notFound(res);
-  const v = await (await promptsDb()).collection('videos').findOne({ _id: new ObjectId(m[1]), ext: m[2] });
+  const doc = await (await promptsDb()).collection('videos').findOne({ _id: new ObjectId(m[1]), ...(m[2] ? {} : { ext: m[3] }) });
+  const v = doc && m[2] ? webFile(doc, m[2], m[3]) : doc;
   if (!v) return notFound(res);
-  if (v.storage === 'r2') return fromR2(req, res, v, m[1]);
-  const file = videoFile(v);
+  const id = v.tag || m[1];
+  if (v.storage === 'r2') return fromR2(req, res, v, id);
+  const file = v.path || videoFile(v);
   let stat;
-  try { stat = await fsp.stat(file); } catch (e) { console.error('[media] missing file for video', m[1]); return notFound(res); }
+  try { stat = await fsp.stat(file); } catch (e) { console.error('[media] missing file for video', id); return notFound(res); }
 
   const size = stat.size;
-  const etag = `"${m[1]}-${size.toString(36)}"`;
+  const etag = `"${id}-${size.toString(36)}"`;
   res.setHeader('Content-Type', EXT_TYPES[v.ext]);
   res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('ETag', etag);

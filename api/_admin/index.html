@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=DM+Sans:opsz,wght@9..40,400..800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="admin.css?v=30" />
+  <link rel="stylesheet" href="admin.css?v=31" />
 </head>
 <body>
 
@@ -136,7 +136,7 @@
           <label class="field"><span>Address / city</span><input name="address" type="text" maxlength="200" placeholder="Kochi, Kerala" /></label>
         </div>
         <label class="field"><span>Introduction video <small>(home page, under the first screen)</small></span><select name="intro_video" data-intro-video><option value="">No video (hide the section)</option></select></label>
-        <p class="muted">Upload the video in <strong>Prompts</strong> first (MP4, best under 30 MB), then choose it here. Upright videos (3:4) fit best.</p>
+        <p class="muted">Upload the video in <strong>Prompts</strong> first (MP4), then choose it here. The website makes small, fast versions of it for slow phones by itself. Upright videos (3:4) fit best.</p>
         <div class="settings__actions">
           <button class="btn btn--yellow" type="submit">Save settings</button>
           <p class="msg" data-settings-msg role="status"></p>
@@ -253,7 +253,7 @@
       </div>
       <div class="upload-progress" data-upload hidden><span data-upload-name></span><progress max="1" value="0" data-upload-bar></progress><span data-upload-pct></span></div>
       <div class="videos" data-videos></div>
-      <p class="empty empty--card" data-videos-empty hidden>No ads yet. Upload an MP4 video (best: H.264, 720p, under 50 MB) or an image (JPG, PNG, WebP or GIF, best 1080 px wide).</p>
+      <p class="empty empty--card" data-videos-empty hidden>No ads yet. Upload an MP4 video (up to 300 MB; small versions for slow phones are made for you) or an image (JPG, PNG, WebP or GIF, best 1080 px wide).</p>
     </section>
 
     <!-- INTEGRATIONS -->
@@ -554,6 +554,6 @@
 
   <script src="../js/config.js?v=13"></script>
   <script src="../js/store.js?v=25"></script>
-  <script src="admin.js?v=34"></script>
+  <script src="admin.js?v=35"></script>
 </body>
 </html>

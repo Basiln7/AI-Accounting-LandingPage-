@@ -32,18 +32,28 @@
     });
   };
   /* ---------- Introduction video (chosen in Site settings). It starts without sound when it scrolls into view
-     (browsers block sound until the visitor taps), pauses when it leaves, and downloads nothing before that. ---------- */
+     (browsers block sound until the visitor taps) and pauses when it leaves. Slow internet gets a small version
+     (js/video-net.js). Only its first few KB are fetched beforehand, so it starts at once. ---------- */
   const introVideo = document.querySelector('[data-intro-video]');
   const introPlayer = document.querySelector('[data-intro-player]');
   const applyIntro = () => {
     const src = /^\/media\/[a-f0-9]{24}\.(mp4|webm)$/.test(settings.intro_video || '') ? settings.intro_video : '';
-    if (src && introVideo.getAttribute('src') !== src) introVideo.src = src;
+    if (src) VideoNet.use(introVideo, settings.intro_files, src);
     document.querySelector('[data-intro]').hidden = !src;
     document.querySelector('.cover-play').hidden = !src;
   };
   let introAuto = !reduceMotion && !(navigator.connection && navigator.connection.saveData);   // may it still start by itself?
   let introLeft = false;   // paused by us because it left the screen (not by the visitor)
   if ('IntersectionObserver' in window) {
+    // Almost there, and the page itself has finished loading: fetch the start of the video (not in data-saver mode)
+    if (introAuto) addEventListener('load', () => {
+      const near = new IntersectionObserver((entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        near.disconnect();
+        introVideo.preload = 'metadata';
+      }, { rootMargin: '800px 0px' });
+      near.observe(introPlayer);
+    });
     new IntersectionObserver((entries) => {
       const ratio = entries[entries.length - 1].intersectionRatio;
       if (ratio < 0.15) {
@@ -54,7 +64,7 @@
           introAuto = false;
           introVideo.muted = true;
           introPlayer.classList.add('is-preview');
-          introVideo.play().catch(() => { if (!introPlayer.classList.contains('is-playing')) introPlayer.classList.remove('is-preview'); });   // refused (e.g. battery saver): the Play button stays
+          introVideo.play().catch(() => { if (introVideo.paused && !introPlayer.classList.contains('is-playing')) introPlayer.classList.remove('is-preview'); });   // refused (e.g. battery saver): the Play button stays
         }
       }
     }, { threshold: [0, 0.15, 0.4] }).observe(introPlayer);

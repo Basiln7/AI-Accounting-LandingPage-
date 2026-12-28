@@ -15,6 +15,7 @@ import { handler, send, readJson, requireAdmin, toObjectId, query, HttpError, Ob
 import { promptsDb, uploadDir, videoFile, maxVideoBytes, maxImageBytes, sniffVideo, sniffImage, VIDEO_TYPES, IMAGE_TYPES, forgetPrompt } from './_lib/prompts.js';
 import { videoToClient } from './prompts.js';
 import { r2Config, r2Problem, r2Put, r2Delete, mediaKey } from './_lib/storage.js';
+import { convertVideos, deleteWebFiles } from './_lib/video-web.js';
 
 const cleanName = (n) => String(n || 'video').replace(/[^\p{L}\p{N} ._()-]+/gu, '_').trim().slice(0, 120) || 'video';
 // The admin's own name for a video: plain text (letters in any language, digits, spaces, simple punctuation)
@@ -93,6 +94,7 @@ export default handler({
       await fsp.rm(tmp, { force: true });
       await (await promptsDb()).collection('videos').insertOne(doc);
       console.log(`[videos] uploaded ${isImage ? 'image' : 'video'} ${doc.label || doc.original_name} (${(doc.size / 1048576).toFixed(1)} MB) to R2`);
+      if (!isImage) convertVideos();   // in the background: small versions for slow phones
       send(res, 201, { video: videoToClient(doc) });
     } catch (e) {
       await fsp.rm(tmp, { force: true }).catch(() => {});
@@ -125,11 +127,11 @@ export default handler({
     if (!v) throw new HttpError(404, 'Video not found.');
     if (v.storage === 'r2') {
       // Delete the file first: if R2 is unreachable the ad stays listed, so it can be deleted again later
-      try { await r2Delete(v.key || mediaKey(v)); } catch (e) {
+      try { await deleteWebFiles(v); await r2Delete(v.key || mediaKey(v)); } catch (e) {
         console.error('[videos] R2 delete failed:', e.message);
         throw new HttpError(502, 'Could not delete the file from cloud storage (R2). Try again in a minute. ' + e.message);
       }
-    } else await fsp.rm(videoFile(v), { force: true });
+    } else { await deleteWebFiles(v); await fsp.rm(videoFile(v), { force: true }); }
     await d.collection('videos').deleteOne({ _id });
     forgetPrompt();
     send(res, 200, { deleted: true });

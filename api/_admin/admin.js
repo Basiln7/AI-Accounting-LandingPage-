@@ -1374,8 +1374,26 @@
   const mb = (bytes) => bytes < 1048576 ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0) + ' MB';
   const pageUrl = (slug) => origin + '/' + slug;
 
+  /* Small versions for slow phones: made by the server after the upload (api/_lib/video-web.js) */
+  const webStatus = (w) => {
+    if (w.status === 'ready') return el('span', { class: 'video-card__web is-ready', text: '✓ Fast on slow phones (' + mb(w.low_size) + ' or ' + mb(w.high_size) + ')' });
+    if (!promptData.can_convert) return el('span', { class: 'video-card__web is-bad', text: 'Slow on phones: ffmpeg is not installed on the server' });
+    if (w.status === 'failed') return el('span', { class: 'video-card__web is-bad', text: 'Could not make the fast versions: visitors get this file', title: w.error || '' });
+    return el('span', { class: 'video-card__web', text: '⏳ Making fast versions for slow phones… (a few minutes)' });
+  };
+  let webTimer = 0;
+  // Look again every 15 s until they are ready, but never while a name is being typed or another tab is open
+  const refreshWhileConverting = () => {
+    if (!promptData.can_convert || !promptData.videos.some((v) => v.web && /waiting|working/.test(v.web.status))) return;
+    webTimer = setTimeout(() => {
+      if ($('[data-panel="prompts"]').hidden) return;
+      if (document.hidden || $('[data-videos]').contains(document.activeElement)) return refreshWhileConverting();
+      loadPrompts();
+    }, 15000);
+  };
   const loadPrompts = async () => {
-    try { promptData = await P.list(); renderPrompts(); }
+    clearTimeout(webTimer);
+    try { promptData = await P.list(); renderPrompts(); refreshWhileConverting(); }
     catch (err) { toast('Could not load prompt pages: ' + err.message, true); }
   };
 
@@ -1425,7 +1443,7 @@
       });
       const preview = v.kind === 'image'
         ? el('img', { src: v.url, alt: v.name, loading: 'lazy' })
-        : el('video', { src: v.url, preload: 'metadata', controls: '', playsinline: '' });
+        : el('video', v.web.files ? { src: v.web.files.high, poster: v.web.files.poster, preload: 'none', controls: '', playsinline: '' } : { src: v.url, preload: 'metadata', controls: '', playsinline: '' });
       // The ad's name (e.g. "Ad 1"): edit in place, saved with Enter or the Save button
       const nameIn = el('input', { type: 'text', maxlength: '60', placeholder: 'Name, e.g. Ad 1', 'aria-label': 'Ad name' });
       nameIn.value = v.label;
@@ -1442,8 +1460,9 @@
         el('div', { class: 'video-card__rename' }, [nameIn, saveName]),
         el('span', { class: 'video-card__file' }, [el('span', { class: 'kind-tag kind-tag--' + v.kind, text: v.kind === 'image' ? 'Image' : 'Video' }), v.storage === 'r2' ? el('span', { class: 'kind-tag kind-tag--r2', text: '☁ R2', title: 'Stored in Cloudflare R2' }) : null, document.createTextNode('File: ' + v.file_name)].filter(Boolean)),
         el('span', { class: 'video-card__meta', text: mb(v.size) + ' · ' + (v.used_by.length ? 'used on /' + v.used_by.join(', /') : 'not used yet') }),
+        v.kind === 'video' ? webStatus(v.web) : null,
         el('div', { class: 'video-card__actions' }, [del])
-      ])]);
+      ].filter(Boolean))]);
     });
     $('[data-videos]').replaceChildren(...cards);
     $('[data-videos-empty]').hidden = cards.length > 0;
