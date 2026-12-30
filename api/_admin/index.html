@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=DM+Sans:opsz,wght@9..40,400..800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="admin.css?v=33" />
+  <link rel="stylesheet" href="admin.css?v=34" />
 </head>
 <body>
 
@@ -22,6 +22,7 @@
       <label class="field" data-step="password"><span>Password</span><input name="password" type="password" autocomplete="current-password" required /></label>
       <p class="login__sent" data-step="code" data-code-to role="status" hidden></p>
       <label class="field"><span data-code-label>Authenticator app code (only if you use the app)</span><input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" placeholder="123 456" /></label>
+      <label class="check login__keep"><input name="remember" type="checkbox" checked /><span><strong>Keep me signed in on this device</strong><small>No password or code next time. Untick it on a shared computer.</small></span></label>
       <button class="btn btn--yellow" type="submit">Sign in</button>
       <div class="login__more" data-step="code" hidden><button class="btn btn--sm" type="button" data-code-again>Send a new code</button><button class="btn btn--sm" type="button" data-code-back>Back</button></div>
       <p class="msg msg--error" data-login-msg role="alert"></p>
@@ -47,6 +48,7 @@
       <div class="topbar__user">
         <span data-user></span> <span class="role-pill" data-user-role></span>
         <button class="btn btn--ghost btn--sm" type="button" data-my-password>My password</button>
+        <button class="btn btn--ghost btn--sm" type="button" data-my-devices>My devices</button>
         <a href="../" class="btn btn--ghost btn--sm" target="_blank" rel="noopener">View site ↗</a>
         <button class="btn btn--sm" data-signout>Sign out</button>
       </div>
@@ -234,10 +236,12 @@
           <h2>Pages for your ads</h2>
           <p class="muted"><strong>Prompt page:</strong> each prompt gets its own page, like <code><span data-origin></span>/prompt1</code>. Use that link in an Instagram or Facebook ad. Visitors first see your ad (a video or an image), with a countdown before they can skip. Then the prompts appear in a yellow box, numbered 1, 2, 3 …, each with its own <strong>Copy</strong> button.</p>
           <p class="muted"><strong>Video page:</strong> upload a video and get a link, like <code><span data-origin></span>/video1</code>. The page shows only that video, with or without an ad before it.</p>
+          <p class="muted"><strong>File page:</strong> upload Excel sheets, PDFs, Word files and more, and get a link, like <code><span data-origin></span>/file1</code>. Visitors see each file with a <strong>Download</strong> button, with or without an ad first.</p>
         </div>
         <div class="page-adds">
           <button class="btn btn--yellow" type="button" data-prompt-add>+ New prompt page</button>
           <button class="btn btn--yellow" type="button" data-vpage-add>+ New video page</button>
+          <button class="btn btn--yellow" type="button" data-fpage-add>+ New file page</button>
         </div>
       </div>
 
@@ -261,15 +265,25 @@
       </div>
       <p class="count"><strong>Played</strong> counts visitors who started the video.</p>
 
+      <h2 class="section-title">File pages</h2>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Page</th><th>Files</th><th>Ad</th><th>Skip</th><th>Views</th><th>Downloads</th><th>Live</th><th><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody data-fpages></tbody>
+        </table>
+        <p class="empty" data-fpages-empty hidden>No file pages yet. Press <strong>+ New file page</strong> to make your first one.</p>
+      </div>
+      <p class="count"><strong>Downloads</strong> counts how many times a Download button was pressed.</p>
+
       <div class="toolbar toolbar--log">
-        <h2 class="section-title">Library <small class="muted-inline">your videos and image ads</small></h2>
+        <h2 class="section-title">Library <small class="muted-inline">your videos, images and files</small></h2>
         <span class="spacer"></span>
         <label class="video-label-field"><span>Name <small>(optional)</small></span><input type="text" maxlength="60" placeholder="e.g. Ad 1" data-video-label /></label>
-        <label class="btn btn--yellow btn--sm upload-btn">⬆ Upload video or image<input type="file" accept="video/mp4,video/webm,.mp4,.webm,image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif" data-video-file hidden /></label>
+        <label class="btn btn--yellow btn--sm upload-btn">⬆ Upload video, image or file<input type="file" accept="video/mp4,video/webm,.mp4,.webm,image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif,.pdf,.xlsx,.xlsm,.xls,.csv,.docx,.doc,.pptx,.ppt,.txt,.zip" data-video-file hidden /></label>
       </div>
       <div class="upload-progress" data-upload hidden><span data-upload-name></span><progress max="1" value="0" data-upload-bar></progress><span data-upload-pct></span></div>
       <div class="videos" data-videos></div>
-      <p class="empty empty--card" data-videos-empty hidden>Nothing here yet. Upload an MP4 video (up to 300 MB; small versions for slow phones are made for you) or an image (JPG, PNG, WebP or GIF, best 1080 px wide).</p>
+      <p class="empty empty--card" data-videos-empty hidden>Nothing here yet. Upload an MP4 video (up to 300 MB; small versions for slow phones are made for you) an image (JPG, PNG, WebP or GIF, best 1080 px wide), or a file (PDF, Excel, CSV, Word, PowerPoint, text or ZIP, up to 50 MB).</p>
     </section>
 
     <!-- INTEGRATIONS -->
@@ -399,6 +413,16 @@
     </form>
   </dialog>
 
+  <!-- Where I am signed in -->
+  <dialog class="dialog" data-dev-dialog aria-labelledby="dev-title">
+    <form method="dialog" class="dialog__close-form"><button class="dialog__x" aria-label="Close">×</button></form>
+    <h2 id="dev-title">Where you're signed in</h2>
+    <p class="muted">Lost a phone, or see one you don't know? Sign it out here, then change your password.</p>
+    <ul class="file-picks" data-dev-list></ul>
+    <p class="msg msg--error" data-dev-msg role="alert"></p>
+    <div class="dialog__actions"><span class="spacer"></span><button class="btn btn--danger" type="button" data-dev-others>Sign out all other devices</button></div>
+  </dialog>
+
   <!-- Change my password -->
   <dialog class="dialog" data-pw-dialog aria-labelledby="pw-title">
     <form method="dialog" class="dialog__close-form"><button class="dialog__x" aria-label="Close">×</button></form>
@@ -515,6 +539,48 @@
     </form>
   </dialog>
 
+  <!-- File page: add / edit -->
+  <dialog class="dialog dialog--wide" data-fpage-dialog aria-labelledby="fpage-title">
+    <form method="dialog" class="dialog__close-form"><button class="dialog__x" aria-label="Close">×</button></form>
+    <form data-fpage-form class="vpage-form" novalidate>
+      <h2 id="fpage-title" data-fpage-title>New file page</h2>
+      <fieldset class="ad-choice">
+        <legend>Files <small>(up to 10, shown in this order)</small></legend>
+        <ol class="file-picks" data-fpage-files></ol>
+        <p class="muted" data-fpage-none>No files yet. Upload an Excel sheet, PDF, Word file or something else.</p>
+        <div class="pick-row">
+          <label class="btn btn--yellow btn--sm upload-btn">⬆ Upload files<input type="file" multiple accept=".pdf,.xlsx,.xlsm,.xls,.csv,.docx,.doc,.pptx,.ppt,.txt,.zip" data-fpage-file class="sr-only" /></label>
+          <label class="field" data-fpage-lib><span>Or choose one you uploaded before</span><select data-fpage-pick></select></label>
+        </div>
+        <p class="muted">PDF, Excel, CSV, Word, PowerPoint, text or ZIP, up to <span data-fpage-max>50</span> MB each.</p>
+      </fieldset>
+      <div class="upload-progress" data-fpage-upload hidden><span data-upload-name></span><progress max="1" value="0" data-upload-bar></progress><span data-upload-pct></span></div>
+      <div class="grid2">
+        <label class="field"><span>Page address</span>
+          <span class="slug-field"><span class="slug-field__origin" data-origin></span>/<input name="slug" maxlength="60" required placeholder="file1" autocapitalize="off" spellcheck="false" /></span>
+        </label>
+        <label class="field"><span>Title</span><input name="title" maxlength="140" required placeholder="e.g. Free GST Excel sheet" /></label>
+      </div>
+      <label class="field"><span>Description <small>(optional)</small></span><input name="description" maxlength="400" placeholder="What the visitor gets" /></label>
+      <fieldset class="ad-choice">
+        <legend>Ad before the files</legend>
+        <label class="check"><input type="radio" name="ad" value="no" checked /> <span><strong>Without ad</strong>: the files are shown at once</span></label>
+        <label class="check"><input type="radio" name="ad" value="yes" /> <span><strong>With ad</strong>: your ad plays first, then the files</span></label>
+        <div class="ad-choice__more" data-fpage-ad hidden>
+          <label class="field"><span>Ad <small>(a video or image from the library)</small></span><select name="video_id"></select></label>
+          <label class="field ad-choice__skip"><span>Skip after <small>(seconds, 0 to 60)</small></span><input name="skip_seconds" type="number" min="0" max="60" step="1" value="5" /></label>
+        </div>
+      </fieldset>
+      <label class="check"><input type="checkbox" name="published" checked /> <span>Live (when off, the page shows "not found" and the files can't be downloaded)</span></label>
+      <p class="msg msg--error" data-fpage-msg role="alert"></p>
+      <div class="dialog__actions">
+        <a class="btn btn--sm" data-fpage-open target="_blank" rel="noopener" hidden>Open page ↗</a>
+        <span class="spacer"></span>
+        <button class="btn btn--yellow" type="submit">Save</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Receive data from an app: new connection -->
   <dialog class="dialog" data-link-dialog aria-labelledby="link-title">
     <form method="dialog" class="dialog__close-form"><button class="dialog__x" aria-label="Close">×</button></form>
@@ -608,7 +674,7 @@
   <div class="toast" data-toast role="status" aria-live="polite"></div>
 
   <script src="../js/config.js?v=13"></script>
-  <script src="../js/store.js?v=28"></script>
-  <script src="admin.js?v=37"></script>
+  <script src="../js/store.js?v=29"></script>
+  <script src="admin.js?v=38"></script>
 </body>
 </html>

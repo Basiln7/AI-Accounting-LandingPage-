@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Free files — The Ai Accounting</title>
+  <meta name="description" content="Free files for accountants from The Ai Accounting." />
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#0B2BD6" />
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+Chettan+2:wght@600;800&family=Bowlby+One&family=DM+Sans:opsz,wght@9..40,400..800&family=Noto+Sans+Malayalam:wght@400..800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/prompt.css?v=6" />
+</head>
+<!-- File page (/<slug>, made in Admin → Prompts): files to download, with or without an ad before them. -->
+<body class="f-page" data-file-page>
+  <header class="p-head">
+    <a href="/" class="p-logo" data-course aria-label="The Ai Accounting — course page">
+      <img src="/assets/logo-small.webp" alt="The Ai Accounting" width="450" height="350" />
+    </a>
+    <a href="/" class="btn btn--yellow btn--sm" data-course>Join the course</a>
+  </header>
+
+  <main class="p-main" id="main">
+    <p class="p-eyebrow"><span aria-hidden="true">✦</span> Free download</p>
+    <h1 class="p-title" data-title>Loading your files…</h1>
+    <p class="p-desc" data-desc hidden></p>
+
+    <section class="p-box" data-box aria-labelledby="box-h">
+      <div class="p-box__head"><h2 id="box-h" data-box-title>Your files</h2></div>
+      <p class="p-box__locked" data-locked><span data-locked-text>Loading…</span></p>
+      <ul class="f-list" data-files hidden></ul>
+      <p class="p-box__how" data-how hidden>If the download does not start, open this page in Chrome or Safari.</p>
+    </section>
+
+    <section class="p-cta" aria-labelledby="cta-h">
+      <h2 id="cta-h">Use AI in your accounting work every day</h2>
+      <p>Journal entries, bank reconciliation, Excel and ERP automation, GST and financial statements, with AI. Live classes in English and Malayalam.</p>
+      <a href="/" class="btn btn--yellow" data-course>See the course →</a>
+    </section>
+
+    <p class="p-error" data-error role="alert" hidden></p>
+    <noscript><p class="p-error">This page needs JavaScript to show the files. Turn it on, or open the link in Chrome.</p></noscript>
+  </main>
+
+  <!-- Ad before the files: a video, or an image shown for the skip time -->
+  <div class="p-intro" data-intro role="dialog" aria-modal="true" aria-label="Short ad from The Ai Accounting" hidden>
+    <div class="p-intro__frame">
+      <video class="p-intro__video" data-video playsinline muted preload="auto"></video>
+      <img class="p-intro__image" data-image alt="Ad from The Ai Accounting" hidden />
+      <button class="p-intro__play" type="button" data-play hidden>▶ Play video</button>
+      <button class="p-intro__sound" type="button" data-sound>🔇 Tap for sound</button>
+      <div class="p-intro__progress" aria-hidden="true"><i data-progress></i></div>
+      <div class="p-intro__bar">
+        <span class="p-intro__label" data-intro-label>Your files are ready right after this ad</span>
+        <button class="p-intro__skip" type="button" data-skip disabled>Skip in <b data-count>5</b></button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="p-foot">
+    <p>© <span data-year></span> The Ai Accounting · <a href="/" data-course>AI for Accountants course</a></p>
+  </footer>
+
+  <script src="/js/video-net.js?v=1" defer></script>
+  <script src="/js/prompt.js?v=8" defer></script>
+</body>
+</html>

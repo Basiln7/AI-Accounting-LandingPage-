@@ -330,6 +330,91 @@ check('skip time 0 → prompt at once', r.data?.prompts?.[0]?.prompt === PROMPT,
   for (const v of [main, pic]) { r = await call('DELETE', '/api/videos?id=' + v.id); check('its file can be deleted now', r.status === 200, r.status); }
 }
 
+// --- File pages: documents to download
+{
+  const X = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', W = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  const zip = (inside) => Buffer.concat([Buffer.from('PK\x03\x04', 'latin1'), crypto.randomBytes(3000), Buffer.from('PK\x01\x02' + inside, 'latin1')]);
+  const program = Buffer.concat([Buffer.from([0x4d, 0x5a, 0x90, 0]), crypto.randomBytes(500)]);
+  const slugF = slugA + '-files', sheetBuf = zip('xl/workbook.xml'), pdfBuf = Buffer.concat([Buffer.from('%PDF-1.7\n'), crypto.randomBytes(3000)]);
+  r = await upload(pdfBuf, 'application/pdf', 'x.pdf', { auth: false });
+  check('file upload needs login', r.status === 401, r.status);
+  for (const [why, buf, type, name] of [['a program named .pdf', program, 'application/pdf', 'a.pdf'], ['a web page named .xls', Buffer.from('<html><table></table></html>'), 'application/vnd.ms-excel', 'bank.xls'],
+    ['a Word file named .xlsx', zip('word/document.xml'), X, 'a.xlsx'], ['a program named .csv', program, 'text/csv', 'a.csv'], ['.exe', program, 'application/octet-stream', 'a.exe'],
+    ['.html as text', Buffer.from('<script>1</script>'), 'text/plain', 'a.html'], ['.svg', Buffer.from('<svg/>'), 'image/svg+xml', 'a.svg'], ['type and name that differ', pdfBuf, 'application/pdf', 'a.xlsx'], ['"constructor" as file ending', pdfBuf, 'application/pdf', 'a.constructor']]) {
+    r = await upload(buf, type, name);
+    check('file refused: ' + why, r.status === 415 && !!r.data?.error, r.status + ' ' + r.text.slice(0, 120));
+  }
+  r = await upload(Buffer.alloc(0), 'text/plain', 'a.txt');
+  check('empty file refused', r.status === 400, r.status);
+  r = await upload(sheetBuf, X, '../GST "sheet" കണക്ക്.xlsx');
+  const sheet = r.data?.video;
+  check('Excel file uploaded', r.status === 201 && sheet?.kind === 'file' && sheet.ext === 'xlsx' && /കണക്ക്\.xlsx$/.test(sheet.name), r.status + ' ' + r.text.slice(0, 160));
+  r = await upload(pdfBuf, 'application/pdf', 'Notes.pdf');
+  const pdf = r.data?.video;
+  check('PDF uploaded', r.status === 201 && pdf?.kind === 'file', r.status);
+  for (const [name, type, buf] of [['old.xls', 'application/vnd.ms-excel', Buffer.concat([Buffer.from('d0cf11e0a1b11ae1', 'hex'), crypto.randomBytes(600)])], ['list.csv', 'text/csv', Buffer.from('a,b\n1,2')], ['w.docx', W, zip('word/document.xml')], ['z.zip', 'application/zip', zip('a.txt')]]) {
+    r = await upload(buf, type, name);
+    check(name + ' uploaded', r.status === 201, r.status + ' ' + r.text.slice(0, 120));
+    if (r.data?.video) { r = await call('DELETE', '/api/videos?id=' + r.data.video.id); check(name + ' deleted', r.status === 200, r.status); }
+  }
+  r = await call('GET', sheet.url, undefined, { auth: false });
+  check('a file no live page offers: strangers get 404', r.status === 404, r.status);
+  r = await call('GET', sheet.url);
+  check('...staff can download it', r.status === 200, r.status);
+  const make = (extra, opts) => call('POST', '/api/prompts', { kind: 'files', slug: slugF, title: 'GST files', file_ids: [sheet.id, pdf.id], ...extra }, opts);
+  r = await make({}, { auth: false });
+  check('file page: creating needs login', r.status === 401, r.status);
+  for (const [why, extra] of [['no files', { file_ids: [] }], ['not a list', { file_ids: 'x' }], ['operator', { file_ids: [{ $ne: 1 }] }], ['the same file twice', { file_ids: [pdf.id, pdf.id] }], ['a video', { file_ids: [video.id] }], ['a missing file', { file_ids: ['0'.repeat(24)] }],
+    ['11 files', { file_ids: Array.from({ length: 11 }, (_, i) => String(i).padStart(24, '0')) }], ['a document as the ad', { video_id: pdf.id }], ['no title', { title: '' }]]) {
+    r = await make(extra);
+    check('file page refused: ' + why, r.status === 400 && !!r.data?.error, r.status + ' ' + r.text.slice(0, 100));
+  }
+  r = await call('POST', '/api/prompts', { kind: 'video', slug: slugF, main_video_id: pdf.id });
+  check('a document cannot be the video of a video page', r.status === 400, r.status);
+  r = await call('POST', '/api/prompts', { slug: slugF, title: 'T', prompt: 'P', video_id: pdf.id });
+  check('a document cannot be the ad of a prompt page', r.status === 400, r.status);
+  r = await make({ slug: slugA });
+  check('file page cannot take a used address', r.status === 409, r.status);
+  r = await make({});
+  const fp = r.data?.file_page;
+  check('file page without ad created', r.status === 201 && fp?.file_ids.join() === [sheet.id, pdf.id].join() && fp.published === true, r.status + ' ' + r.text.slice(0, 160));
+  r = await call('GET', '/' + slugF, undefined, { auth: false });
+  check('its address serves the file page', r.status === 200 && /data-file-page/.test(r.text), r.status);
+  r = await call('GET', '/api/prompt?slug=' + slugF, undefined, { auth: false });
+  check('without ad: the files at once, in order', r.data?.files?.map((f) => f.url).join() === [sheet.url, pdf.url].join() && !('prompts' in r.data) && r.data.count === 2, r.text.slice(0, 200));
+  const dl = await fetch(BASE + sheet.url), got = Buffer.from(await dl.arrayBuffer()), cd = dl.headers.get('content-disposition') || '';
+  check('download: same bytes, as a download, under its own name', dl.status === 200 && got.equals(sheetBuf) && /^attachment;/.test(cd) && cd.includes(encodeURIComponent('കണക്ക്.xlsx')) && dl.headers.get('x-content-type-options') === 'nosniff' && /no-cache/.test(dl.headers.get('cache-control')), dl.status + ' ' + cd);
+  const part = await fetch(BASE + pdf.url, { headers: { Range: 'bytes=0-7' } });
+  check('download can be continued (Range)', part.status === 206 && (await part.text()) === '%PDF-1.7', part.status);
+  await call('PATCH', '/api/videos?id=' + pdf.id, { label: 'Class notes 1' });
+  r = await call('GET', pdf.url, undefined, { auth: false });
+  check('renamed file downloads under the new name', /filename="Class notes 1\.pdf"/.test(r.res.headers.get('content-disposition')), r.res.headers.get('content-disposition'));
+  r = await call('POST', '/api/prompt?slug=' + slugF + '&action=download', {}, { auth: false });
+  check('download counted', r.status === 200, r.status);
+  r = await call('POST', '/api/prompt?slug=' + slugF + '&action=copy', {}, { auth: false });
+  check('"copy" is not an action of file pages', r.status === 400, r.status);
+  r = await call('PATCH', '/api/prompts?id=' + fp.id, { video_id: video.id, skip_seconds: 2, file_ids: [pdf.id, sheet.id] });
+  check('edit: ad added, order changed', r.status === 200 && r.data?.file_page?.file_ids[0] === pdf.id, r.status + ' ' + r.text.slice(0, 120));
+  r = await call('GET', '/api/prompt?slug=' + slugF, undefined, { auth: false });
+  const tf = r.data?.ticket;
+  check('with ad: the files are not given yet', !('files' in r.data) && !r.text.includes(pdf.id) && r.data.count === 2, r.text.slice(0, 200));
+  r = await call('POST', '/api/prompt?slug=' + slugF + '&action=unlock', { ticket: tf }, { auth: false });
+  check('with ad: too early → 425', r.status === 425, r.status);
+  await sleep(1600);
+  r = await call('POST', '/api/prompt?slug=' + slugF + '&action=unlock', { ticket: tf }, { auth: false });
+  check('with ad: the files after the skip time', r.data?.files?.[0]?.name === 'Class notes 1', r.text.slice(0, 160));
+  r = await call('GET', '/api/prompts');
+  const row = r.data?.file_pages?.find((p) => p.slug === slugF);
+  check('admin list: file pages apart, with statistics', row?.stats.views === 2 && row.stats.downloads === 1 && !r.data.prompts.some((p) => p.slug === slugF) && !r.data.video_pages.some((p) => p.slug === slugF), JSON.stringify(row));
+  r = await call('DELETE', '/api/videos?id=' + pdf.id);
+  check('a file of a page cannot be deleted', r.status === 409 && r.data.error.includes(slugF), r.status);
+  await call('PATCH', '/api/prompts?id=' + fp.id, { published: false });
+  r = await call('GET', pdf.url, undefined, { auth: false });
+  check('page hidden: its files cannot be downloaded either', r.status === 404, r.status);
+  await call('DELETE', '/api/prompts?id=' + fp.id);
+  for (const v of [sheet, pdf]) { r = await call('DELETE', '/api/videos?id=' + v.id); check('its file can be deleted now', r.status === 200, r.status); }
+}
+
 // --- Clean up (and the "in use" rule)
 r = await call('DELETE', '/api/videos?id=' + video.id);
 check('a video in use cannot be deleted', r.status === 409 && r.data.error.includes(slugA), r.status);

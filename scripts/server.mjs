@@ -100,7 +100,7 @@ const server = http.createServer(async (req, res) => {
   } catch (e) {
     res.statusCode = 400; return res.end('Bad request');
   }
-  // Everything except a video/image upload must arrive within 30 seconds (slow-connection protection)
+  // Everything except an upload to the library must arrive within 30 seconds (slow-connection protection)
   if (!(req.method === 'POST' && /^\/api\/videos\/?$/.test(pathname))) {
     const slow = setTimeout(() => { if (!req.complete) req.destroy(); }, BODY_TIMEOUT);
     slow.unref();

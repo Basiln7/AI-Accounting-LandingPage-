@@ -2,14 +2,16 @@
    1, 2, 3 … in the order they were added, each with its own Copy button.
    The server only releases the prompts after the skip time (see api/prompt.js), so this script can't be
    tricked into showing them early. All text is inserted with textContent.
-   Video pages (api/_prompt/video.html) use this script too: their video takes the place of the prompts. */
+   Video pages (api/_prompt/video.html) use this script too: their video takes the place of the prompts.
+   So do file pages (api/_prompt/files.html): a list of files, each with a Download button. */
 (() => {
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
   const slug = location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
   const box = $('[data-box]'), intro = $('[data-intro]'), video = $('[data-video]'), image = $('[data-image]'), skipBtn = $('[data-skip]');
   const videoPage = document.body.hasAttribute('data-video-page');
-  const thing = videoPage ? 'video' : 'prompt';
+  const filePage = document.body.hasAttribute('data-file-page');
+  const thing = videoPage ? 'video' : filePage ? 'file' : 'prompt';
   let data = null, prompts = [], canSkip = false, unlocking = false, countdownStarted = false;
   // true when the video/image pop-up couldn't be shown (e.g. hidden by a browser's ad blocker, like Opera's):
   // the countdown then runs inside the prompt box and the prompts open by themselves when it ends.
@@ -28,7 +30,7 @@
   const api = async (method, action, body) => {
     const url = '/api/prompt?slug=' + encodeURIComponent(slug) + (action ? '&action=' + action : '');
     const res = await fetch(url, {
-      method, credentials: 'same-origin', keepalive: action === 'copy' || action === 'play',
+      method, credentials: 'same-origin', keepalive: action === 'copy' || action === 'play' || action === 'download',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
       body: body ? JSON.stringify(body) : undefined
     });
@@ -111,7 +113,34 @@
     // After an ad the video follows by itself, with sound; if the browser refuses that, the Play button stays
     if (autoplay) start();
   }
-  const open = (r, afterAd) => (videoPage ? revealVideo(r.main, afterAd) : reveal(r.prompts));
+  /* ---------- File page: the files to download ---------- */
+  const FAMILY = { xlsx: 'excel', xlsm: 'excel', xls: 'excel', csv: 'excel', pdf: 'pdf', docx: 'word', doc: 'word', pptx: 'slides', ppt: 'slides' };
+  const size = (b) => (b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + ' MB');
+  function revealFiles(files, afterAd) {
+    if (!Array.isArray(files) || !files.length) { box.hidden = true; showError('These files are no longer available. See the course page for more.'); return; }
+    $('[data-locked]').hidden = true;
+    const list = $('[data-files]');
+    list.replaceChildren(...files.map((f) => {
+      const row = mk('li', 'f-item'), info = mk('div', 'f-item__info');
+      const name = mk('h3', 'f-item__name', f.name); name.classList.toggle('has-ml', ml.test(f.name));
+      info.append(name, mk('p', 'f-item__meta', f.ext.toUpperCase() + ' · ' + size(f.size)));
+      const a = mk('a', 'btn btn--ink', 'Download');
+      a.href = f.url; a.setAttribute('download', ''); a.setAttribute('aria-label', 'Download ' + f.name);
+      a.addEventListener('click', () => {
+        a.textContent = 'Downloading…';
+        setTimeout(() => { a.textContent = 'Download again'; }, 2500);
+        api('POST', 'download').catch(() => {});
+      });
+      row.append(Object.assign(mk('span', 'f-item__type f-item__type--' + (FAMILY[f.ext] || 'other'), f.ext.toUpperCase()), { ariaHidden: 'true' }), info, a);
+      return row;
+    }));
+    list.hidden = false;
+    $('[data-box-title]').textContent = files.length > 1 ? 'Your ' + files.length + ' files' : 'Your file';
+    $('[data-how]').hidden = false;
+    box.classList.add('is-revealed');
+    if (afterAd) { box.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => list.querySelector('a').focus({ preventScroll: true }), 400); }
+  }
+  const open = (r, afterAd) => (videoPage ? revealVideo(r.main, afterAd) : filePage ? revealFiles(r.files, afterAd) : reveal(r.prompts));
 
   function followVisiblePrompt() {
     const btn = $('[data-sticky] [data-copy]');
@@ -262,7 +291,8 @@
     document.body.classList.add('is-intro');
     $('[data-count]').textContent = data.skip_seconds;
     const many = data.count > 1;
-    if (!videoPage) $('[data-intro-label]').textContent = (many ? 'Your ' + data.count + ' prompts are' : 'Your prompt is') + ' ready right after this ' + (isImage() ? 'ad' : 'video');
+    if (filePage) $('[data-intro-label]').textContent = (many ? 'Your ' + data.count + ' files are' : 'Your file is') + ' ready right after this ' + (isImage() ? 'ad' : 'video');
+    else if (!videoPage) $('[data-intro-label]').textContent = (many ? 'Your ' + data.count + ' prompts are' : 'Your prompt is') + ' ready right after this ' + (isImage() ? 'ad' : 'video');
     watchIntro();
     if (isImage()) return showImageAd();
     // A picture at once, then the version that fits this phone's internet (js/video-net.js)
@@ -311,7 +341,7 @@
     }, 12000);
     try { data = await api('GET'); clearTimeout(slow); $('[data-error]').hidden = true; } catch (e) {
       clearTimeout(slow);
-      $('[data-title]').textContent = e.status === 404 ? (videoPage ? 'Video' : 'Prompt') + ' not found' : 'Could not load the ' + thing;
+      $('[data-title]').textContent = e.status === 404 ? (videoPage ? 'Video' : filePage ? 'File' : 'Prompt') + ' not found' : 'Could not load the ' + thing;
       $('[data-title]').hidden = false;
       showError(e.status === 404 ? 'This ' + thing + ' is no longer available. See the course page for more.' : 'Check your internet connection and reload the page.');
       box.hidden = true;
@@ -321,14 +351,15 @@
     $('[data-title]').textContent = data.title;
     $('[data-title]').hidden = !data.title;   // a video page may have no title: only the video then
     if (videoPage) $('[data-locked-text]').textContent = 'The video starts after the short ad.';
+    else if (filePage) $('[data-locked-text]').textContent = data.video ? (data.count > 1 ? 'Your ' + data.count + ' files appear' : 'Your file appears') + ' here after the short ad.' : 'Loading…';
     else if (data.count > 1) {
       $('[data-box-title]').textContent = 'Your ' + data.count + ' prompts';
       $('[data-locked-text]').textContent = 'Your ' + data.count + ' prompts appear here after the short ' + (data.video && data.video.kind === 'image' ? 'ad' : 'video') + '.';
     } else if (data.video && data.video.kind === 'image') $('[data-locked-text]').textContent = 'Your prompt appears here after the short ad.';
     $('[data-title]').classList.toggle('has-ml', ml.test(data.title));
     if (data.description && !videoPage) { $('[data-desc]').textContent = data.description; $('[data-desc]').hidden = false; $('[data-desc]').classList.toggle('has-ml', ml.test(data.description)); }
-    if (!videoPage) $('[data-slot="' + (data.copy_position === 'bottom' ? 'bottom' : 'top') + '"]').append(box);
+    if (!videoPage && !filePage) $('[data-slot="' + (data.copy_position === 'bottom' ? 'bottom' : 'top') + '"]').append(box);
     if (data.video) showAd();
-    else if (videoPage || Array.isArray(data.prompts)) open(data, false);
+    else if (videoPage || filePage || Array.isArray(data.prompts)) open(data, false);
   })();
 })();

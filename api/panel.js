@@ -9,11 +9,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { adminPath } from './_lib/core.js';
-import { SLUG_RE, isVideoPage, publishedPrompt } from './_lib/prompts.js';
+import { SLUG_RE, isVideoPage, isFilePage, publishedPrompt } from './_lib/prompts.js';
 
 const DIR = path.join(process.cwd(), 'api', '_admin');
 const PROMPT_PAGE = path.join(process.cwd(), 'api', '_prompt', 'index.html');
 const VIDEO_PAGE = path.join(process.cwd(), 'api', '_prompt', 'video.html');
+const FILE_PAGE = path.join(process.cwd(), 'api', '_prompt', 'files.html');
 const FILES = { '': 'index.html', 'index.html': 'index.html', 'admin.js': 'admin.js', 'admin.css': 'admin.css' };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 
@@ -45,7 +46,7 @@ async function promptPage(req, res, p, url) {
     res.statusCode = 308; res.setHeader('Location', '/' + slug + (qs ? '?' + qs : '')); return res.end();
   }
   let body;
-  try { body = await fs.readFile(isVideoPage(page) ? VIDEO_PAGE : PROMPT_PAGE); } catch (e) { console.error('[panel] prompt page template missing'); return notFound(res); }
+  try { body = await fs.readFile(isVideoPage(page) ? VIDEO_PAGE : isFilePage(page) ? FILE_PAGE : PROMPT_PAGE); } catch (e) { console.error('[panel] prompt page template missing'); return notFound(res); }
   res.statusCode = 200;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache');

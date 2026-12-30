@@ -238,7 +238,9 @@ export async function checkCredentials(email, password) {
 
 /* ---------------- Admin session (random id in a signed HttpOnly cookie, stored server-side) ---------------- */
 const COOKIE = 'aia_session';
-const SESSION_HOURS = 12;
+const SESSION_HOURS = 12;           // "Keep me signed in" not ticked (a shared computer)
+const REMEMBER_HOURS = 90 * 24;     // ticked: until sign-out, or 90 days without opening the panel
+const RENEW_MS = 3600e3;            // a remembered session is extended at most once an hour
 
 function signingKey() {
   const { secret } = config();
@@ -257,15 +259,26 @@ const isSecure = (req) => String(req.headers['x-forwarded-proto'] || '').startsW
 const cookieAttrs = (req, maxAge) =>
   `Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}` + (isSecure(req) ? '; Secure' : '');
 
+/** "Chrome on Android": enough to recognise a device in the list. The full browser text is not stored. */
+export function deviceName(req) {
+  const ua = String(req.headers['user-agent'] || '').slice(0, 600);
+  const pick = (list) => (list.find(([re]) => re.test(ua)) || [])[1];
+  const browser = pick([[/Edg/, 'Edge'], [/OPR\/|Opera/, 'Opera'], [/SamsungBrowser/, 'Samsung Internet'], [/Firefox|FxiOS/, 'Firefox'], [/Chrome|CriOS/, 'Chrome'], [/Safari/, 'Safari']]);
+  const system = pick([[/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android'], [/Windows/, 'Windows'], [/Mac OS X|Macintosh/, 'Mac'], [/CrOS/, 'Chromebook'], [/Linux/, 'Linux']]);
+  return browser || system ? `${browser || 'Browser'}${system ? ' on ' + system : ''}` : 'Unknown device';
+}
+
 /** Creates a session in the database and returns the Set-Cookie value. */
-export async function createSession(req, admin) {
+export async function createSession(req, admin, remember = false) {
+  const hours = remember ? REMEMBER_HOURS : SESSION_HOURS;
   const sid = crypto.randomBytes(32).toString('base64url');
   const now = new Date();
   await (await db()).collection('sessions').insertOne({
     _id: sidHash(sid), email: admin.email, pw: pwTag(admin.password_hash),
-    created_at: now, expires_at: new Date(now.getTime() + SESSION_HOURS * 3600e3), ip_hash: ipHash(req)
+    created_at: now, last_seen: now, remember: !!remember, device: deviceName(req),
+    expires_at: new Date(now.getTime() + hours * 3600e3), ip_hash: ipHash(req)
   });
-  return `${COOKIE}=${sid}.${sign(sid)}; ${cookieAttrs(req, SESSION_HOURS * 3600)}`;
+  return `${COOKIE}=${sid}.${sign(sid)}; ${cookieAttrs(req, hours * 3600)}`;
 }
 export const clearCookie = (req) => `${COOKIE}=; ${cookieAttrs(req, 0)}`;
 
@@ -280,7 +293,7 @@ function sessionId(req) {
   return sid;
 }
 
-export async function getSession(req) {
+async function readSession(req) {
   const sid = sessionId(req);
   if (!sid) return null;
   const d = await db();
@@ -288,7 +301,39 @@ export async function getSession(req) {
   if (!s) return null;
   const admin = await d.collection('admins').findOne({ email: s.email });
   if (!admin || pwTag(admin.password_hash) !== s.pw) return null;
-  return sessionInfo(admin);
+  // Used again: the 90 days start over. Only an update, so a session that was just signed out can't come back.
+  const now = Date.now();
+  if (s.remember && now - new Date(s.last_seen || 0).getTime() > RENEW_MS) {
+    await d.collection('sessions').updateOne({ _id: s._id }, { $set: { last_seen: new Date(now), expires_at: new Date(now + REMEMBER_HOURS * 3600e3) } });
+  }
+  return { s, sid, admin };
+}
+
+export async function getSession(req) {
+  const r = await readSession(req);
+  return r && sessionInfo(r.admin);
+}
+
+/** For a remembered device: the cookie again with a fresh 90 days (the browser counts its own time). Otherwise null. */
+export async function renewedCookie(req) {
+  const r = await readSession(req);
+  return r && r.s.remember ? `${COOKIE}=${r.sid}.${sign(r.sid)}; ${cookieAttrs(req, REMEMBER_HOURS * 3600)}` : null;
+}
+export const isRemembered = async (req) => !!(await readSession(req))?.s.remember;
+
+/** Where this login is signed in, this device first. Ids are hashes, useless as a cookie. */
+export async function listDevices(req, email) {
+  const sid = sessionId(req), mine = sid && sidHash(sid);
+  const rows = await (await db()).collection('sessions').find({ email, expires_at: { $gt: new Date() } }).sort({ last_seen: -1, created_at: -1 }).limit(50).toArray();
+  return rows.map((s) => ({ id: s._id, device: s.device || 'Unknown device', current: s._id === mine, remember: !!s.remember, created_at: s.created_at, last_seen: s.last_seen || s.created_at }))
+    .sort((a, b) => b.current - a.current);
+}
+
+/** Signs out one device of this login (id), or all the others ('others'). Returns how many. */
+export async function endDevice(req, email, id) {
+  const sid = sessionId(req);
+  const filter = id === 'others' ? { email, _id: { $ne: sidHash(sid || '') } } : { email, _id: String(id) };
+  return (await (await db()).collection('sessions').deleteMany(filter)).deletedCount;
 }
 
 /* ---------------- Roles ----------------

@@ -86,8 +86,10 @@
     async confirmEmail(id, email) { return request('PATCH', 'leads?id=' + encodeURIComponent(id), { confirm_email: email }); },
     async deleteLead(id) { return request('DELETE', 'leads?id=' + encodeURIComponent(id)); },
     // The login API only answers the panel at its secret address (first part of this page's path).
-    async signIn(email, password, code) { return request('POST', 'auth', { email, password, code: code || '' }, { 'X-Admin-Path': location.pathname.split('/')[1] || '' }); },
+    async signIn(email, password, code, remember) { return request('POST', 'auth', { email, password, code: code || '', remember: !!remember }, { 'X-Admin-Path': location.pathname.split('/')[1] || '' }); },
     async signOut() { return request('DELETE', 'auth'); },
+    async devices() { return (await request('GET', 'auth?devices=1')).devices; },
+    async signOutDevice(id) { return (await request('DELETE', 'auth?device=' + encodeURIComponent(id))).signed_out; },
     async getSession() { return (await request('GET', 'auth')).session; },
     async changePassword(current_password, password) { return (await request('PUT', 'auth', { current_password, password })).session; },
     // Team logins and roles (admins only)
@@ -151,7 +153,7 @@
           let d = null; try { d = JSON.parse(x.responseText); } catch (e) { /* not JSON */ }
           if (x.status >= 200 && x.status < 300) return resolve(d);
           if (x.status === 401) document.dispatchEvent(new CustomEvent('store:unauthorized'));
-          reject(new Error((d && d.error) || (x.status === 413 ? 'The video is too large.' : 'Upload failed (' + x.status + ').')));
+          reject(new Error((d && d.error) || (x.status === 413 ? 'The file is too large.' : 'Upload failed (' + x.status + ').')));
         };
         x.onerror = () => reject(new Error('Upload failed. Check your connection and try again.'));
         x.send(file);

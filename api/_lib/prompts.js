@@ -105,6 +105,25 @@ export function cleanVideoPage(body, { partial = false } = {}) {
   return out;
 }
 
+/* File pages (/<slug>): Excel sheets, PDFs … to download, with or without an ad before them. kind "files". */
+export const isFilePage = (p) => p.kind === 'files';
+export const MAX_FILES = 10;
+export function cleanFilePage(body, { partial = false } = {}) {
+  const has = (k) => Object.prototype.hasOwnProperty.call(body, k);
+  const shared = {};
+  for (const k of ['slug', 'title', 'description', 'video_id', 'skip_seconds', 'published']) if (has(k)) shared[k] = body[k];
+  if (!partial) for (const [k, v] of [['slug', ''], ['title', ''], ['description', ''], ['video_id', ''], ['skip_seconds', 5], ['published', true]]) if (!has(k)) shared[k] = v;
+  const out = cleanPrompt(shared, { partial: true });
+  if (!partial || has('file_ids')) {
+    const ids = body.file_ids;
+    if (!Array.isArray(ids) || !ids.length) throw new HttpError(400, 'Upload or choose at least one file for this page.');
+    if (ids.length > MAX_FILES) throw new HttpError(400, `A page can have at most ${MAX_FILES} files.`);
+    if (ids.some((v) => typeof v !== 'string' || !/^[a-f0-9]{24}$/.test(v)) || new Set(ids).size !== ids.length) throw new HttpError(400, 'Invalid file.');
+    out.file_ids = ids.map((v) => new ObjectId(v));
+  }
+  return out;
+}
+
 /** The prompts of a page, in order. Pages saved before multiple prompts existed have one "prompt". */
 export const promptItems = (p) => (Array.isArray(p.items) && p.items.length ? p.items : [{ description: '', prompt: p.prompt || '' }])
   .map((it) => ({ description: it.description || '', prompt: it.prompt }));
@@ -136,10 +155,19 @@ export function ticketWait(ticket, slug, skipSeconds, now = Date.now()) {
 export const VIDEO_TYPES = { 'video/mp4': 'mp4', 'video/webm': 'webm' };
 // No SVG: it can carry scripts. These four are plain pictures every phone shows.
 export const IMAGE_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
-export const EXT_TYPES = { mp4: 'video/mp4', webm: 'video/webm', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
-export const mediaKind = (mime) => (String(mime).startsWith('image/') ? 'image' : 'video');
+// Files to download (file pages). They are always sent as a download, never opened inside this website.
+export const DOC_TYPES = {
+  pdf: 'application/pdf',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xlsm: 'application/vnd.ms-excel.sheet.macroenabled.12', xls: 'application/vnd.ms-excel', csv: 'text/csv',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', doc: 'application/msword',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', ppt: 'application/vnd.ms-powerpoint',
+  txt: 'text/plain', zip: 'application/zip'
+};
+export const EXT_TYPES = { ...DOC_TYPES, mp4: 'video/mp4', webm: 'video/webm', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
+export const mediaKind = (mime) => (String(mime).startsWith('image/') ? 'image' : String(mime).startsWith('video/') ? 'video' : 'file');
 export const maxVideoBytes = () => Math.max(1, Number(process.env.MAX_VIDEO_MB) || 300) * 1024 * 1024;
 export const maxImageBytes = () => Math.max(1, Number(process.env.MAX_IMAGE_MB) || 15) * 1024 * 1024;
+export const maxFileBytes = () => Math.max(1, Number(process.env.MAX_FILE_MB) || 50) * 1024 * 1024;
 export const uploadDir = () => path.resolve(process.env.UPLOAD_DIR || path.join(process.cwd(), 'uploads'));
 export const videoFile = (v) => path.join(uploadDir(), `${String(v._id)}.${v.ext}`);
 export const videoUrl = (v) => `/media/${String(v._id)}.${v.ext}`;
@@ -164,6 +192,23 @@ export function sniffImage(head) {
   return { error: 'Only JPG, PNG, WebP or GIF images can be uploaded.' };
 }
 
+/** Same for documents. ext = from the file's name; tail = its last bytes (a zip lists its contents there). */
+export function sniffDoc(head, tail, ext) {
+  const zip = head.toString('latin1', 0, 4) === 'PK\x03\x04';
+  const old = head.toString('hex', 0, 8) === 'd0cf11e0a1b11ae1';   // Office 97-2003, and any Office file with a password
+  const inside = (dir) => tail.includes(Buffer.from(dir));
+  const utf16 = head.length > 1 && ((head[0] === 0xff && head[1] === 0xfe) || (head[0] === 0xfe && head[1] === 0xff));
+  const ok = {
+    pdf: () => head.includes(Buffer.from('%PDF-')),
+    xlsx: () => old || (zip && inside('xl/')), xlsm: () => old || (zip && inside('xl/')), docx: () => old || (zip && inside('word/')), pptx: () => old || (zip && inside('ppt/')),
+    xls: () => old, doc: () => old, ppt: () => old,
+    zip: () => zip,
+    csv: () => utf16 || !head.includes(0), txt: () => utf16 || !head.includes(0)
+  }[ext];
+  if (ok && ok()) return { type: DOC_TYPES[ext], ext };
+  return { error: `This is not a real .${ext} file: its name and its content don't match. Open it on your computer, use "Save as" to save it again, and upload that.` };
+}
+
 /* ---------------- Collections ---------------- */
 let indexes = null;
 export async function promptsDb() {
@@ -172,7 +217,8 @@ export async function promptsDb() {
     indexes = Promise.all([
       d.collection('prompts').createIndex({ slug: 1 }, { unique: true }),
       d.collection('prompts').createIndex({ video_id: 1 }),
-      d.collection('prompts').createIndex({ main_video_id: 1 })
+      d.collection('prompts').createIndex({ main_video_id: 1 }),
+      d.collection('prompts').createIndex({ file_ids: 1 })
     ]).catch((e) => { indexes = null; throw e; });
   }
   await indexes;
@@ -180,7 +226,7 @@ export async function promptsDb() {
 }
 
 /** Pages that use a library file, as their ad or as their video. */
-export const usesFile = (id) => ({ $or: [{ video_id: id }, { main_video_id: id }] });
+export const usesFile = (id) => ({ $or: [{ video_id: id }, { main_video_id: id }, { file_ids: id }] });
 
 /** Published prompt or video page by address, cached for 20 s so 404 probes don't hit the database every time. */
 const pageCache = new Map();

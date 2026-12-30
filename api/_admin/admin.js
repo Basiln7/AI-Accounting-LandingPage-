@@ -111,7 +111,7 @@
     btn.disabled = true;
     $('[data-login-msg]').textContent = '';
     try {
-      const r = await Store.signIn(f.email.value.trim(), f.password.value, f.code.value.replace(/\s/g, ''));
+      const r = await Store.signIn(f.email.value.trim(), f.password.value, f.code.value.replace(/\s/g, ''), f.remember.checked);
       if (r && r.need === 'email_code') { codeStep(r); return; }
       codeStep(null);
       f.reset();
@@ -1411,7 +1411,9 @@
 
   /* ---------- Prompt pages, video pages (/<slug>) and the library (videos and images) ---------- */
   const P = Store.prompts, V = Store.videos;
-  let promptData = { prompts: [], video_pages: [], videos: [] };
+  let promptData = { prompts: [], video_pages: [], file_pages: [], videos: [] };
+  const KIND = { video: 'Video', image: 'Image', file: 'File' };
+  const ads = () => promptData.videos.filter((v) => v.kind !== 'file');   // what can be shown as an ad
   let editingPrompt = null;
   const origin = location.origin;
   $$('[data-origin]').forEach((n) => { n.textContent = origin; });
@@ -1504,30 +1506,49 @@
     $('[data-vpages]').replaceChildren(...vrows);
     $('[data-vpages-empty]').hidden = vrows.length > 0;
 
+    const frows = promptData.file_pages.map((p) => {
+      const { live, actions } = pageControls(p, openFilePage);
+      return el('tr', {}, [
+        el('td', { 'data-label': 'Page' }, [el('div', { class: 'prompt-cell' }, [
+          el('a', { href: '/' + p.slug, target: '_blank', rel: 'noopener', text: '/' + p.slug }), el('small', { text: p.title })
+        ])]),
+        el('td', { 'data-label': 'Files', text: p.file_ids.map((id) => videoName.get(id) || '(missing)').join(', ') }),
+        el('td', { 'data-label': 'Ad', text: p.video_id ? (videoName.get(p.video_id) || '(missing)') : 'No ad' }),
+        el('td', { 'data-label': 'Skip', class: 'num', text: p.video_id ? p.skip_seconds + ' s' : '—' }),
+        el('td', { 'data-label': 'Views', class: 'num', text: String(p.stats.views) }),
+        el('td', { 'data-label': 'Downloads', class: 'num', text: String(p.stats.downloads) }),
+        el('td', { 'data-label': 'Live' }, [live]),
+        el('td', { 'data-label': 'Actions' }, [actions])
+      ]);
+    });
+    $('[data-fpages]').replaceChildren(...frows);
+    $('[data-fpages-empty]').hidden = frows.length > 0;
+
     const cards = promptData.videos.map((v) => {
       const del = el('button', { class: 'btn btn--danger btn--sm', type: 'button', text: 'Delete' });
       del.addEventListener('click', async () => {
-        if (!confirm(`Delete the ${v.kind === 'image' ? 'image' : 'video'} "${v.name}"?`)) return;
-        try { await V.remove(v.id); toast(v.kind === 'image' ? 'Image deleted' : 'Video deleted'); loadPrompts(); } catch (err) { toast(err.message, true); }
+        if (!confirm(`Delete the ${KIND[v.kind].toLowerCase()} "${v.name}"?`)) return;
+        try { await V.remove(v.id); toast(KIND[v.kind] + ' deleted'); loadPrompts(); } catch (err) { toast(err.message, true); }
       });
-      const preview = v.kind === 'image'
+      const preview = v.kind === 'file' ? el('a', { class: 'video-card__doc', href: v.url, title: 'Download', text: v.ext.toUpperCase() })
+        : v.kind === 'image'
         ? el('img', { src: v.url, alt: v.name, loading: 'lazy' })
         : el('video', v.web.files ? { src: v.web.files.high, poster: v.web.files.poster, preload: 'none', controls: '', playsinline: '' } : { src: v.url, preload: 'metadata', controls: '', playsinline: '' });
       // The ad's name (e.g. "Ad 1"): edit in place, saved with Enter or the Save button
-      const nameIn = el('input', { type: 'text', maxlength: '60', placeholder: 'Name, e.g. Ad 1', 'aria-label': 'Ad name' });
+      const nameIn = el('input', { type: 'text', maxlength: '60', placeholder: v.kind === 'file' ? 'Name, e.g. GST sheet' : 'Name, e.g. Ad 1', 'aria-label': 'Name' });
       nameIn.value = v.label;
       const saveName = el('button', { class: 'btn btn--sm', type: 'button', text: 'Save' });
       saveName.hidden = true;
       nameIn.addEventListener('input', () => { saveName.hidden = nameIn.value.trim() === v.label; });
       const doRename = () => busy(saveName, async () => {
-        try { await V.rename(v.id, nameIn.value.trim()); toast(nameIn.value.trim() ? 'Ad renamed to "' + nameIn.value.trim() + '"' : 'Name removed: the file name is shown'); loadPrompts(); }
+        try { await V.rename(v.id, nameIn.value.trim()); toast(nameIn.value.trim() ? 'Renamed to "' + nameIn.value.trim() + '"' : 'Name removed: the file name is shown'); loadPrompts(); }
         catch (err) { toast(err.message, true); }
       });
       saveName.addEventListener('click', doRename);
       nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!saveName.hidden) doRename(); } });
       return el('div', { class: 'video-card' }, [preview, el('div', { class: 'video-card__body' }, [
         el('div', { class: 'video-card__rename' }, [nameIn, saveName]),
-        el('span', { class: 'video-card__file' }, [el('span', { class: 'kind-tag kind-tag--' + v.kind, text: v.kind === 'image' ? 'Image' : 'Video' }), v.storage === 'r2' ? el('span', { class: 'kind-tag kind-tag--r2', text: '☁ R2', title: 'Stored in Cloudflare R2' }) : null, document.createTextNode('File: ' + v.file_name)].filter(Boolean)),
+        el('span', { class: 'video-card__file' }, [el('span', { class: 'kind-tag kind-tag--' + v.kind, text: KIND[v.kind] }), v.storage === 'r2' ? el('span', { class: 'kind-tag kind-tag--r2', text: '☁ R2', title: 'Stored in Cloudflare R2' }) : null, document.createTextNode('File: ' + v.file_name)].filter(Boolean)),
         el('span', { class: 'video-card__meta', text: mb(v.size) + ' · ' + (v.used_by.length ? 'used on /' + v.used_by.join(', /') : 'not used yet') }),
         v.kind === 'video' ? webStatus(v.web) : null,
         el('div', { class: 'video-card__actions' }, [del])
@@ -1581,21 +1602,21 @@
     if (v !== input.value) input.value = v;
   });
   tidySlug(pForm.slug);
-  const slugTaken = (slug) => [...promptData.prompts, ...promptData.video_pages].some((x) => x.slug === slug);
-  const fileOption = (v) => el('option', { value: v.id, text: (v.kind === 'image' ? '🖼 ' : '🎬 ') + v.name + ' (' + mb(v.size) + ')' });
+  const slugTaken = (slug) => [...promptData.prompts, ...promptData.video_pages, ...promptData.file_pages].some((x) => x.slug === slug);
+  const fileOption = (v) => el('option', { value: v.id, text: ({ image: '🖼 ', file: '📄 ' }[v.kind] || '🎬 ') + v.name + ' (' + mb(v.size) + ')' });
   const openPrompt = (p) => {
     editingPrompt = p || null;
     $('[data-prompt-title]').textContent = p ? 'Edit /' + p.slug : 'New prompt page';
     const sel = $('[data-prompt-video]');
     sel.replaceChildren(el('option', { value: '', text: 'No ad (show the prompts at once)' }),
-      ...promptData.videos.map(fileOption));
+      ...ads().map(fileOption));
     const next = 'prompt' + (promptData.prompts.length + 1);
     pForm.slug.value = p ? p.slug : (slugTaken(next) ? '' : next);
     pForm.title.value = p ? p.title : '';
     pForm.description.value = p ? p.description : '';
     itemsBox.replaceChildren();
     (p && p.prompts.length ? p.prompts : [{ description: '', prompt: '' }]).forEach((it) => addItem(it));
-    sel.value = p ? p.video_id : (promptData.videos[0] ? promptData.videos[0].id : '');
+    sel.value = p ? p.video_id : (ads()[0] ? ads()[0].id : '');
     pForm.skip_seconds.value = p ? p.skip_seconds : 5;
     pForm.copy_position.value = p ? p.copy_position : 'top';
     pForm.published.checked = p ? p.published : true;
@@ -1638,22 +1659,30 @@
     });
   });
 
-  /* Uploads: a video or an image */
+  /* Uploads: a video, an image or a document */
+  // The same list as DOC_TYPES in api/_lib/prompts.js. Windows names some of these differently, so the file ending decides.
+  const DOC_EXT = {
+    pdf: 'application/pdf', csv: 'text/csv', txt: 'text/plain', zip: 'application/zip', xls: 'application/vnd.ms-excel', doc: 'application/msword', ppt: 'application/vnd.ms-powerpoint',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xlsm: 'application/vnd.ms-excel.sheet.macroenabled.12',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  };
   const IMAGE_EXT = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
   /** Checks the file, uploads it and shows the progress in "box". Returns the new library entry; throws a clear message. */
-  const uploadFile = async (file, box, { label = '', videoOnly = false } = {}) => {
+  const uploadFile = async (file, box, { label = '', videoOnly = false, docs = '' } = {}) => {
     const ext = (file.name.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
     const isImage = /^image\/(jpeg|png|webp|gif)$/.test(file.type) || (!file.type && !!IMAGE_EXT[ext]);
     const isVideo = /^video\/(mp4|webm)$/.test(file.type) || (!file.type && /^(mp4|webm)$/.test(ext));
-    if ((!isImage && !isVideo) || (isImage && videoOnly)) {
+    const isDoc = !!docs && Object.hasOwn(DOC_EXT, ext);   // docs: '' = not here, 'also', 'only'
+    if (docs === 'only' && !isDoc) throw new Error(`"${file.name}" can't be used here. Choose a PDF, Excel, CSV, Word, PowerPoint, text or ZIP file.` + (isVideo ? ' For a video, make a video page.' : ''));
+    if (!isDoc && ((!isImage && !isVideo) || (isImage && videoOnly))) {
       throw new Error(/\.mov$/i.test(file.name) || file.type === 'video/quicktime' ? 'This is an iPhone/QuickTime .mov file. Export or convert it to MP4 (H.264) first.'
         : /\.(heic|heif)$/i.test(file.name) || /heic|heif/.test(file.type) ? 'This is an iPhone HEIC photo. Save or export it as JPG first.'
         : videoOnly ? 'Choose an MP4 or WebM video.'
-        : 'Choose an MP4 or WebM video, or a JPG, PNG, WebP or GIF image.');
+        : 'Choose an MP4 or WebM video, or a JPG, PNG, WebP or GIF image' + (docs ? ', or a PDF, Excel, CSV, Word, PowerPoint, text or ZIP file.' : '.'));
     }
-    const maxMb = isImage ? (promptData.max_image_mb || 15) : (promptData.max_video_mb || 300);
+    const maxMb = isDoc ? (promptData.max_file_mb || 50) : isImage ? (promptData.max_image_mb || 15) : (promptData.max_video_mb || 300);
     if (file.size > maxMb * 1048576) {
-      throw new Error(isImage ? `The image is ${mb(file.size)}; the limit is ${maxMb} MB. Save it smaller (e.g. 1080 px wide JPG).` : `The video is ${mb(file.size)}; the limit is ${maxMb} MB. Compress it (e.g. 720p) and try again.`);
+      throw new Error(isDoc ? `"${file.name}" is ${mb(file.size)}; the limit is ${maxMb} MB.` : isImage ? `The image is ${mb(file.size)}; the limit is ${maxMb} MB. Save it smaller (e.g. 1080 px wide JPG).` : `The video is ${mb(file.size)}; the limit is ${maxMb} MB. Compress it (e.g. 720p) and try again.`);
     }
     $('[data-upload-name]', box).textContent = label || file.name;
     box.hidden = false;
@@ -1661,7 +1690,7 @@
     const show = (f) => { $('[data-upload-bar]', box).value = f; $('[data-upload-pct]', box).textContent = f >= 1 ? 'Saving…' : Math.round(f * 100) + '%'; };
     show(0);
     try {
-      const typed = file.type ? file : new File([file], file.name, { type: IMAGE_EXT[ext] || (ext === 'webm' ? 'video/webm' : 'video/mp4') });
+      const typed = isDoc ? new File([file], file.name, { type: DOC_EXT[ext] }) : file.type ? file : new File([file], file.name, { type: IMAGE_EXT[ext] || (ext === 'webm' ? 'video/webm' : 'video/mp4') });
       return (await V.upload(typed, show, label)).video;
     } finally { box.hidden = true; }
   };
@@ -1671,9 +1700,9 @@
     if (!file) return;
     const labelIn = $('[data-video-label]');
     try {
-      const v = await uploadFile(file, $('[data-upload]'), { label: labelIn.value.trim() });
+      const v = await uploadFile(file, $('[data-upload]'), { label: labelIn.value.trim(), docs: 'also' });
       labelIn.value = '';
-      toast((v.kind === 'image' ? 'Image' : 'Video') + (v.label ? ' "' + v.label + '"' : '') + ' uploaded');
+      toast(KIND[v.kind] + (v.label ? ' "' + v.label + '"' : '') + ' uploaded');
       loadPrompts();
     } catch (err) { toast(err.message, true); }
   });
@@ -1687,7 +1716,7 @@
   const fillVideoSelects = () => {
     const [main, ad] = [vForm.main_video_id, vForm.video_id], [m, a] = [main.value, ad.value];
     main.replaceChildren(el('option', { value: '', text: 'Choose a video, or upload one →' }), ...promptData.videos.filter((v) => v.kind === 'video').map(fileOption));
-    ad.replaceChildren(el('option', { value: '', text: 'Choose an ad, or upload one →' }), ...promptData.videos.map(fileOption));
+    ad.replaceChildren(el('option', { value: '', text: 'Choose an ad, or upload one →' }), ...ads().map(fileOption));
     main.value = m; ad.value = a;
   };
   const showAdChoice = () => { $('[data-vpage-ad]').hidden = vForm.ad.value !== 'yes'; };
@@ -1752,6 +1781,98 @@
         toast(editingVideoPage ? 'Saved' : 'Page created: ' + pageUrl(data.slug));
         loadPrompts();
       } catch (err) { vMsg.textContent = err.message; }
+    });
+  });
+
+  /* File pages: add / edit dialog */
+  const fForm = $('[data-fpage-form]');
+  const fMsg = $('[data-fpage-msg]');
+  const MAX_FILES = 10;
+  let fState = { page: null, ids: [] };   // a new object each time the dialog opens, so a late upload can't land on another page
+  let fBusy = false;
+  tidySlug(fForm.slug);
+  const drawPicks = () => {
+    const byId = new Map(promptData.videos.map((v) => [v.id, v])), ids = fState.ids;
+    const act = (text, label, fn) => { const b = el('button', { class: 'btn btn--sm', type: 'button', text, 'aria-label': label }); b.addEventListener('click', () => { fn(); drawPicks(); }); return b; };
+    $('[data-fpage-files]').replaceChildren(...ids.map((id, i) => {
+      const v = byId.get(id), name = v ? v.name : '(missing file)';
+      return el('li', { class: 'file-pick' }, [
+        el('span', { class: 'kind-tag kind-tag--file', text: v ? v.ext : '?' }), el('span', { class: 'file-pick__name', text: name + (v ? ' (' + mb(v.size) + ')' : '') }),
+        i ? act('↑', 'Move up: ' + name, () => { [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]]; }) : null,
+        act('Remove', 'Remove ' + name, () => { ids.splice(i, 1); })
+      ].filter(Boolean));
+    }));
+    $('[data-fpage-none]').hidden = ids.length > 0;
+    const rest = promptData.videos.filter((v) => v.kind === 'file' && !ids.includes(v.id));
+    $('[data-fpage-lib]').hidden = !rest.length || ids.length >= MAX_FILES;
+    $('[data-fpage-pick]').replaceChildren(el('option', { value: '', text: 'Choose a file…' }), ...rest.map(fileOption));
+  };
+  $('[data-fpage-pick]').addEventListener('change', (e) => { if (e.currentTarget.value) { fState.ids.push(e.currentTarget.value); drawPicks(); } });
+  const showFileAd = () => { $('[data-fpage-ad]').hidden = fForm.ad.value !== 'yes'; };
+  $$('input[name="ad"]', fForm).forEach((r) => r.addEventListener('change', showFileAd));
+  const openFilePage = (p) => {
+    fState = { page: p || null, ids: p ? p.file_ids.slice() : [] };
+    $('[data-fpage-title]').textContent = p ? 'Edit /' + p.slug : 'New file page';
+    fForm.reset();
+    let n = promptData.file_pages.length + 1;
+    while (slugTaken('file' + n)) n++;
+    fForm.slug.value = p ? p.slug : 'file' + n;
+    fForm.title.value = p ? p.title : '';
+    fForm.description.value = p ? p.description : '';
+    fForm.video_id.replaceChildren(el('option', { value: '', text: ads().length ? 'Choose an ad' : 'Upload an ad to the library first' }), ...ads().map(fileOption));
+    fForm.video_id.value = p ? p.video_id : '';
+    fForm.ad.value = p && p.video_id ? 'yes' : 'no';
+    fForm.skip_seconds.value = p ? p.skip_seconds : 5;
+    fForm.published.checked = p ? p.published : true;
+    $('[data-fpage-max]').textContent = promptData.max_file_mb || 50;
+    showFileAd(); drawPicks();
+    const link = $('[data-fpage-open]');
+    link.hidden = !p; if (p) link.href = '/' + p.slug;
+    fMsg.textContent = '';
+    $('[data-fpage-dialog]').showModal();
+  };
+  $('[data-fpage-add]').addEventListener('click', () => openFilePage(null));
+  $('[data-fpage-file]').addEventListener('change', async (e) => {
+    const input = e.currentTarget, files = [...input.files], state = fState, save = $('[type="submit"]', fForm);
+    input.value = '';
+    if (!files.length) return;
+    fMsg.textContent = '';
+    if (fBusy) { fMsg.textContent = 'Wait until the first upload has finished.'; return; }
+    if (state.ids.length + files.length > MAX_FILES) { fMsg.textContent = 'A page can have at most ' + MAX_FILES + ' files.'; return; }
+    fBusy = true; save.disabled = true;
+    const problems = [];
+    for (const file of files) {
+      try { state.ids.push((await uploadFile(file, $('[data-fpage-upload]'), { docs: 'only' })).id); } catch (err) { problems.push(err.message); }
+    }
+    await loadPrompts();
+    fBusy = false; save.disabled = false;
+    if (state !== fState) return;   // another page was opened meanwhile: the files are in the library
+    drawPicks();
+    fMsg.textContent = problems.join(' ');
+  });
+  fForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (fBusy) return;
+    const page = fState.page, withAd = fForm.ad.value === 'yes';
+    const skip = fForm.skip_seconds.value.trim() === '' ? 5 : Number(fForm.skip_seconds.value);
+    const data = {
+      kind: 'files', slug: fForm.slug.value.trim(), title: fForm.title.value.trim(), description: fForm.description.value.trim(), file_ids: fState.ids,
+      video_id: withAd ? fForm.video_id.value : '', published: fForm.published.checked
+    };
+    if (withAd) data.skip_seconds = skip;
+    fMsg.textContent = '';
+    if (!data.file_ids.length) { fMsg.textContent = 'Upload or choose at least one file.'; return; }
+    if (!data.slug) { fMsg.textContent = 'Fill in the page address, e.g. file1.'; fForm.slug.focus(); return; }
+    if (!data.title) { fMsg.textContent = 'Give the page a title, e.g. Free GST Excel sheet.'; fForm.title.focus(); return; }
+    if (withAd && !data.video_id) { fMsg.textContent = 'Choose the ad, or pick "Without ad".'; fForm.video_id.focus(); return; }
+    if (withAd && (!Number.isInteger(skip) || skip < 0 || skip > 60)) { fMsg.textContent = 'Skip after: a whole number of seconds from 0 to 60.'; fForm.skip_seconds.focus(); return; }
+    await busy($('[type="submit"]', fForm), async () => {
+      try {
+        if (page) await P.update(page.id, data); else await P.create(data);
+        $('[data-fpage-dialog]').close();
+        toast(page ? 'Saved' : 'Page created: ' + pageUrl(data.slug));
+        loadPrompts();
+      } catch (err) { fMsg.textContent = err.message; }
     });
   });
 
@@ -1858,6 +1979,40 @@
       catch (err) { $('[data-admin-msg]').textContent = err.message; }
     });
   });
+
+  /* ---------- My devices (every role) ---------- */
+  const devDialog = $('[data-dev-dialog]');
+  const loadDevices = async () => {
+    const list = $('[data-dev-list]'), others = $('[data-dev-others]');
+    const rows = await Store.devices();
+    list.textContent = '';
+    others.hidden = rows.length < 2;
+    rows.forEach((r) => {
+      const li = document.createElement('li'), text = document.createElement('span'), small = document.createElement('small');
+      li.className = 'file-pick'; text.className = 'file-pick__name'; small.className = 'dev__when';
+      text.textContent = r.device;
+      small.textContent = (r.current ? 'This device' : 'Last used ' + fmtDate(r.last_seen)) + (r.remember ? ' · stays signed in' : ' · signs out by itself after 12 hours');
+      text.append(small); li.append(text);
+      if (!r.current) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'btn btn--sm'; b.textContent = 'Sign out'; b.setAttribute('aria-label', 'Sign out ' + r.device);
+        b.addEventListener('click', () => endDevices(b, r.id, r.device + ' is signed out.'));
+        li.append(b);
+      }
+      list.append(li);
+    });
+  };
+  const endDevices = (btn, id, done) => busy(btn, async () => {
+    $('[data-dev-msg]').textContent = '';
+    try { await Store.signOutDevice(id); toast(done); } catch (err) { $('[data-dev-msg]').textContent = err.message; }
+    try { await loadDevices(); } catch (err) { $('[data-dev-msg]').textContent = err.message; }
+  });
+  $('[data-my-devices]').addEventListener('click', async () => {
+    $('[data-dev-msg]').textContent = ''; $('[data-dev-list]').textContent = ''; $('[data-dev-others]').hidden = true;
+    devDialog.showModal();
+    try { await loadDevices(); } catch (err) { $('[data-dev-msg]').textContent = err.message; }
+  });
+  $('[data-dev-others]').addEventListener('click', (e) => endDevices(e.currentTarget, 'others', 'All other devices are signed out.'));
 
   /* ---------- My password (every role) ---------- */
   const pwDialog = $('[data-pw-dialog]');

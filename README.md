@@ -29,6 +29,8 @@ Browser ──► Vercel (static files + 3 serverless functions in /api) ──�
 
 **Video pages:** press **+ New video page** in **Admin → Prompts**, upload or choose a video, and share its link (such as `/video1`). The page shows only that video, in the site's design. Pick **Without ad**, or **With ad** to play an ad (video or image) first, with a skip time from 0 to 60 seconds. The server gives out the video only when the skip time is over. Addresses are shared with prompt pages, so one address is never used twice. Page: `api/_prompt/video.html`, script: `js/prompt.js`.
 
+**File pages:** press **+ New file page**, upload up to 10 files (PDF, Excel, CSV, Word, PowerPoint, text or ZIP, 50 MB each; `MAX_FILE_MB`), and share its link (such as `/file1`). Each file has a Download button; an ad before them is optional. Turning **Live** off also stops the downloads.
+
 **Integrations (LMS, CRM, any other software):** every enquiry and every change in the admin panel becomes an **event** (`lead.created`, `lead.updated`, `student.enrolled`, `lead.deleted`). Events are stored in MongoDB first (an *outbox*), then sent as **signed webhooks** to every destination added under **Admin → Integrations**. Failed sends are retried with backoff for about two days, and nothing is lost if a destination is down. Marking someone **Enrolled** is the signal for an LMS to create the student's account, and every new enquiry can go to a CRM as a lead. The full guide, with payloads, signature checking and ready-made recipes, is in **[docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)**.
 
 **Security:**
@@ -36,7 +38,7 @@ Browser ──► Vercel (static files + 3 serverless functions in /api) ──�
 - **Two-step login by email:** after the right password a 6-digit code goes to the admin's email address (10 minutes, one use, 5 tries). On by itself while email notifications are on; emergency switch: `EMAIL_2FA=off`.
 - **Two-step login by app (TOTP), instead of email:** works with Google/Microsoft Authenticator or Authy. Codes can't be reused, the secret is stored encrypted, and `REQUIRE_2FA=1` makes it mandatory.
 - **Admin logins:** stored in MongoDB (`admins` collection). Passwords are saved only as salted **scrypt** hashes, never in plain text.
-- **Server-side sessions:** a random session id in an HttpOnly, `SameSite=Strict` cookie, valid for 12 hours. Signing out, changing the password, removing the admin or running `npm run admin -- signout-all` ends sessions on the server, so a copied cookie stops working.
+- **Server-side sessions:** a random session id in an HttpOnly, `SameSite=Strict` cookie. With **Keep me signed in on this device** (ticked by default) it lasts until sign-out or 90 days without use; unticked, 12 hours. A new device always needs the password and the code. **My devices** in the panel lists where a login is signed in and signs a lost phone out. Signing out, changing the password, removing the admin or running `npm run admin -- signout-all` ends sessions on the server, so a copied cookie stops working.
 - **Brute-force limits:** 8 failed logins per IP and 20 per admin account per 15 minutes. These are counted safely even when guesses arrive at the same time. A wrong email takes as long to reject as a wrong password, and the error never says which part was wrong.
 - **Brute-force limit:** 8 failed logins lock that IP out for 15 minutes.
 - **Cross-site request protection:** every request that changes data needs a same-origin `X-Requested-With` header.

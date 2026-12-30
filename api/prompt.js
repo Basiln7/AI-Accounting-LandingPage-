@@ -4,9 +4,10 @@
 //   POST ?slug=…&action=unlock      { ticket } → the prompts, once the skip time has passed (checked here,
 //                                    so it can't be skipped in the browser)
 //   POST ?slug=…&action=copy        counts a copy (statistics)
+// File pages: "files" (name, size, address) instead of the prompts, and action=download.
 // Video pages work the same way: "main" (the page's video) instead of the prompts, and action=play instead of copy.
 import { handler, send, readJson, query, HttpError } from './_lib/core.js';
-import { SLUG_RE, isVideoPage, publishedPrompt, promptsDb, issueTicket, ticketWait, videoUrl, promptItems, mediaKind } from './_lib/prompts.js';
+import { SLUG_RE, isVideoPage, isFilePage, publishedPrompt, promptsDb, issueTicket, ticketWait, videoUrl, promptItems, mediaKind } from './_lib/prompts.js';
 import { webUrls } from './_lib/video-web.js';
 
 async function load(req) {
@@ -18,6 +19,11 @@ async function load(req) {
 }
 /** What the visitor came for: the prompts, or the video of a video page (null when its file is gone). */
 async function content(p) {
+  if (isFilePage(p)) {
+    const rows = await (await promptsDb()).collection('videos').find({ _id: { $in: p.file_ids } }).toArray();
+    const byId = new Map(rows.map((v) => [String(v._id), v]));
+    return { files: p.file_ids.map((id) => byId.get(String(id))).filter(Boolean).map((v) => ({ name: v.label || v.original_name, ext: v.ext, size: v.size, url: videoUrl(v) })) };
+  }
   if (!isVideoPage(p)) return { prompts: promptItems(p) };
   const v = await (await promptsDb()).collection('videos').findOne({ _id: p.main_video_id });
   return { main: v ? { url: videoUrl(v), files: webUrls(v) } : null };
@@ -37,7 +43,7 @@ export default handler({
       slug: p.slug, title: p.title || '', description: p.description || '', copy_position: p.copy_position || 'top',
       video: video ? { url: videoUrl(video), type: video.mime, kind: mediaKind(video.mime), files: webUrls(video) } : null,
       skip_seconds: skip,
-      count: isVideoPage(p) ? undefined : promptItems(p).length,
+      count: isVideoPage(p) ? undefined : isFilePage(p) ? p.file_ids.length : promptItems(p).length,
       ticket: issueTicket(p.slug),
       // Nothing to watch → no reason to wait
       ...(skip === 0 ? await content(p) : {})
@@ -47,7 +53,7 @@ export default handler({
   async POST(req, res) {
     const p = await load(req);
     const action = query(req).get('action');
-    const count = isVideoPage(p) ? { play: 'plays' } : { copy: 'copies' };
+    const count = isFilePage(p) ? { download: 'downloads' } : isVideoPage(p) ? { play: 'plays' } : { copy: 'copies' };
     if (Object.hasOwn(count, action)) { await bump(p, count[action]); return send(res, 200, { ok: true }); }
     if (action !== 'unlock') throw new HttpError(400, 'Unknown action.');
     const { ticket } = await readJson(req);

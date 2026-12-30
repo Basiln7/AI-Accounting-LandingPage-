@@ -515,6 +515,8 @@ code { background: var(--paper); padding: 1px 6px; border-radius: 4px; }
 @media (max-width: 600px) { .pick-row { flex-direction: column; align-items: stretch; } .page-adds { width: 100%; } }
 
 /* Sign in: the emailed code */
+.login__keep { margin: 0; }
+.dev__when { display: block; font-weight: 400; color: var(--muted); }
 .login__sent { margin: 0; background: var(--paper); border-radius: 8px; padding: 10px 12px; font-size: 14px; overflow-wrap: anywhere; }
 .login__more { display: flex; flex-wrap: wrap; gap: 8px; }
 .login__card [hidden] { display: none; }
@@ -526,3 +528,13 @@ code { background: var(--paper); padding: 1px 6px; border-radius: 4px; }
 .email-check__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .email-check__row span { font-weight: 800; overflow-wrap: anywhere; }
 .repeat--warn { background: var(--red); color: #fff; }
+
+/* File pages */
+.kind-tag--file { background: #d5f2df; }
+.video-card__doc { display: grid; place-items: center; aspect-ratio: 16 / 9; background: #d5f2df; border-bottom: var(--border); color: var(--ink); font-size: 34px; font-weight: 800; text-decoration: none; }
+.video-card__doc:hover { background: #bfe9cd; }
+.file-picks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.file-pick { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--white); border: 2px solid var(--ink); border-radius: 12px; }
+.file-pick__name { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.ad-choice .muted { margin: 0; font-size: 14px; }
+@media (max-width: 600px) { .file-pick { flex-wrap: wrap; justify-content: flex-end; } .file-pick__name { flex-basis: calc(100% - 90px); } }

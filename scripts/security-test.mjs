@@ -53,7 +53,7 @@ for (let i = 0; i < 150; i++) { if (await fetch(B + '/healthz').then((r) => r.ok
 let n = 1; const ip = () => `198.51.${100 + Math.floor(n / 250)}.${n++ % 250}`;
 const call = async (method, path, body, { cookie, from = ip(), headers = {} } = {}) => {
   const r = await fetch(B + '/api/' + path, { method, headers: { 'content-type': 'application/json', 'x-requested-with': 'fetch', 'x-forwarded-for': from, ...(cookie ? { cookie } : {}), ...headers }, body: body && JSON.stringify(body) });
-  return { status: r.status, data: await r.json().catch(() => null), cookie: (r.headers.get('set-cookie') || '').split(';')[0] };
+  return { status: r.status, data: await r.json().catch(() => null), cookie: (r.headers.get('set-cookie') || '').split(';')[0], age: Number((r.headers.get('set-cookie') || '').match(/Max-Age=(\d+)/)?.[1] ?? -1) };
 };
 const login = (code, { email = BOSS, password = PASSWORD, from } = {}) => call('POST', 'auth', { email, password, code }, { from, headers: { 'x-admin-path': PANEL } });
 const codeIn = (m) => m.raw.match(/Code: (\d{3}) (\d{3})/).slice(1).join('');
@@ -116,6 +116,27 @@ try {
     assert.ok(!all.includes(`"${code}"`) && !all.includes(code.slice(0, 3) + ' ' + code.slice(3)) && !log.includes(code));
   });
 
+  await test('mistakes with a wrong email address do not block the right one from the same connection', async () => {
+    await reset(); const from = ip(), s = [];
+    for (let i = 0; i < 9; i++) s.push(await login('', { email: 'typo@example.com', from }));
+    assert.deepEqual(s.map((x) => x.status), [...Array(8).fill(401), 429]); assert.match(s[4].data.error, /3 tries left/); assert.match(s[8].data.error, /Check that the email is right, or try again in 1[45] minutes/);
+    assert.equal((await login('', { from })).status, 202); assert.equal((await login(codeIn(codes().at(-1)), { from })).status, 200);
+  });
+  await test('tries left and the block look the same for an address that exists', async () => {
+    await reset(); const from = ip(), s = []; for (let i = 0; i < 9; i++) s.push(await login('', { password: 'wrong-password-1', from }));
+    assert.deepEqual(s.map((x) => x.status), [...Array(8).fill(401), 429]); assert.match(s[4].data.error, /3 tries left/);
+  });
+  await test('the right password forgives earlier mistakes', async () => {
+    await reset(); const from = ip(); for (let i = 0; i < 7; i++) await login('', { password: 'wrong-password-1', from });
+    assert.equal((await login('', { from })).status, 202); const right = codeIn(codes().at(-1));
+    assert.equal((await login(right === '000000' ? '111111' : '000000', { from })).status, 401);
+    assert.equal((await login(right, { from })).status, 200);
+  });
+  await test('one connection still cannot try many addresses: 40 in all, also at the same moment', async () => {
+    await reset(); const from = ip(), r = await Promise.all(Array.from({ length: 70 }, (_, i) => login('', { email: 'a' + i + '@example.com', from })));
+    assert.ok(r.filter((x) => x.status === 401).length <= 40); assert.ok(r.filter((x) => x.status === 429).length >= 30);
+  });
+
   console.log('One phone number, different email addresses');
   await reset(); await login('');
   const cookie = (await login(codeIn(codes().at(-1)))).cookie, admin = (m, p, b) => call(m, p, b, { cookie });
@@ -164,6 +185,46 @@ try {
   await test('10 forms at once with one number and different emails: one enquiry, all addresses kept for the check', async () => {
     const r = await Promise.all(Array.from({ length: 10 }, (_, i) => call('POST', 'leads', { name: 'P', phone: '9847000005', email: `p${i}@example.com`, consent: true }))); const done = r.filter((x) => x.status === 201).length;
     assert.equal(done, 10); const l = await L.findOne({ phone_key: '+919847000005' }); assert.equal(await L.countDocuments({ phone_key: '+919847000005' }), 1); assert.equal(l.submission_count, 10); assert.equal(l.email_check.length, 9);
+  });
+
+  console.log('Keep me signed in');
+  await d.collection('settings').deleteOne({ _id: 'smtp' }); await reset(); await d.collection('sessions').deleteMany({});
+  const S = d.collection('sessions'), DAY = 86400, PHONE = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/143.0 Mobile Safari/537.36', PC = 'Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/143.0 Safari/537.36 Edg/143.0';
+  const enter = (remember, ua, opt = {}) => call('POST', 'auth', { email: opt.email || BOSS, password: PASSWORD, code: opt.code || '', ...(remember === undefined ? {} : { remember }) }, { cookie: opt.cookie, headers: { 'x-admin-path': PANEL, 'user-agent': ua } });
+  const who = async (cookie) => { const r = await call('GET', 'auth', null, { cookie }); return { ...r, in: !!r.data.session }; };
+  const idOf = (cookie) => crypto.createHash('sha256').update(cookie.split('=')[1].split('.')[0]).digest('hex');
+  const days = async (cookie) => ((await S.findOne({ _id: idOf(cookie) })).expires_at - Date.now()) / 864e5;
+  let phone, pc;
+  await test('ticked: 90 days; not ticked or an old page: 12 hours; anything but yes/no refused', async () => {
+    phone = await enter(true, PHONE); pc = await enter(false, PC); const old = await enter(undefined, PC);
+    assert.equal(phone.age, 90 * DAY); assert.equal(pc.age, DAY / 2); assert.equal(old.age, DAY / 2); assert.ok(await days(phone.cookie) > 89.9); assert.ok(await days(pc.cookie) < 0.51);
+    assert.equal((await enter('yes', PC)).status, 400); await call('DELETE', 'auth', null, { cookie: old.cookie });
+  });
+  await test('using it starts the 90 days again, in the database and in the browser; the 12-hour one is never extended', async () => {
+    const back = { $set: { last_seen: new Date(Date.now() - 80 * 864e5), expires_at: new Date(Date.now() + 10 * 864e5) } };
+    await S.updateOne({ _id: idOf(phone.cookie) }, back);
+    const r = await who(phone.cookie); assert.ok(r.in); assert.equal(r.age, 90 * DAY); assert.equal(r.cookie, phone.cookie); assert.ok(await days(phone.cookie) > 89.9);
+    const p = await who(pc.cookie); assert.ok(p.in); assert.equal(p.age, -1); assert.ok(await days(pc.cookie) < 0.51);
+  });
+  await test('not used for 90 days: password needed again', async () => { const o = await enter(true, PHONE); await S.updateOne({ _id: idOf(o.cookie) }, { $set: { expires_at: new Date(Date.now() - 1000) } }); assert.equal((await who(o.cookie)).in, false); await S.deleteOne({ _id: idOf(o.cookie) }); });
+  await test('device list: names, this device first, no secrets', async () => {
+    const r = await call('GET', 'auth?devices=1', null, { cookie: pc.cookie }); assert.equal(r.status, 200);
+    assert.deepEqual(r.data.devices.map((x) => [x.device, x.current, x.remember]), [['Edge on Windows', true, false], ['Chrome on Android', false, true]]);
+    assert.ok(!JSON.stringify(r.data).match(/ip_hash|"pw"|email/)); assert.equal((await call('GET', 'auth?devices=1')).status, 401);
+  });
+  await test('a device id from the list does not work as a login', async () => { const [name] = pc.cookie.split('='); assert.equal((await who(name + '=' + idOf(phone.cookie) + '.' + 'x'.repeat(43))).in, false); });
+  await test('nobody can sign out devices of another login, or without a session', async () => {
+    const o = await enter(false, PC, { email: APP, code: core.totpCode(secret, Math.floor(Date.now() / 30000) + 1) }); assert.equal(o.status, 200, 'app login');
+    assert.equal((await call('DELETE', 'auth?device=' + idOf(phone.cookie), null, { cookie: o.cookie })).status, 404); assert.equal((await call('DELETE', 'auth?device=others', null, { cookie: o.cookie })).data.signed_out, 0);
+    assert.equal((await call('DELETE', 'auth?device=' + idOf(phone.cookie))).status, 401); assert.ok((await who(phone.cookie)).in);
+  });
+  await test('lost phone: signed out from the computer at once, the computer stays signed in', async () => { assert.equal((await call('DELETE', 'auth?device=' + idOf(phone.cookie), null, { cookie: pc.cookie })).status, 200); assert.equal((await who(phone.cookie)).in, false); assert.ok((await who(pc.cookie)).in); });
+  await test('all other devices at once', async () => { const a = await enter(true, PHONE), b = await enter(true, PHONE); assert.equal((await call('DELETE', 'auth?device=others', null, { cookie: pc.cookie })).data.signed_out, 2); assert.ok(!(await who(a.cookie)).in && !(await who(b.cookie)).in && (await who(pc.cookie)).in); });
+  await test('signing in again in the same browser replaces its session', async () => { const again = await enter(true, PC, { cookie: pc.cookie }); assert.equal((await who(pc.cookie)).in, false); assert.equal(await S.countDocuments({ email: BOSS }), 1); pc = again; });
+  await test('Sign out ends it although it is remembered', async () => { const a = await enter(true, PHONE); const r = await call('DELETE', 'auth', null, { cookie: a.cookie }); assert.equal(r.age, 0); assert.equal((await who(a.cookie)).in, false); });
+  await test('new password: other devices out, this one stays remembered', async () => {
+    const a = await enter(true, PHONE), r = await call('PUT', 'auth', { current_password: PASSWORD, password: 'New-' + PASSWORD }, { cookie: pc.cookie });
+    assert.equal(r.status, 200); assert.equal(r.age, 90 * DAY); assert.equal((await who(a.cookie)).in, false); assert.ok((await who(r.cookie)).in);
   });
 } finally {
   srv.kill(); smtp.close(); lms.close(); await d.dropDatabase(); await core.closeDb();

@@ -248,3 +248,23 @@ a { color: inherit; }
   .v-player__play { width: 78px; height: 78px; margin: -39px 0 0 -39px; }
   .v-player__play svg { width: 38px; height: 38px; }
 }
+
+/* ---------- File page (/<slug>, api/_prompt/files.html): files to download ---------- */
+.f-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.f-item { display: flex; align-items: center; gap: 14px; padding: 14px; background: var(--white); border: var(--border); border-radius: 16px; }
+.f-item__type { flex: none; width: 58px; height: 68px; display: grid; place-items: end center; padding-bottom: 8px; border: var(--border); border-radius: 6px 18px 6px 6px; background: var(--ink); color: #fff; font-weight: 800; font-size: 14px; }
+.f-item__type--excel { background: #14703a; }
+.f-item__type--pdf { background: #b3261e; }
+.f-item__type--word { background: var(--blue); }
+.f-item__type--slides { background: #b8430c; }
+.f-item__info { flex: 1; min-width: 0; }
+.f-item__name { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 800; overflow-wrap: anywhere; }
+.f-item__meta { margin: 2px 0 0; font-size: 14px; color: var(--muted); }
+.f-item .btn { flex: none; }
+.f-page .p-foot { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+@media (max-width: 600px) {
+  .f-item { flex-wrap: wrap; }
+  .f-item__info { flex-basis: calc(100% - 80px); }
+  .f-item .btn { width: 100%; min-height: 50px; }
+}
+.f-page .p-box::before { content: "FILES"; }
