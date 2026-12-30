@@ -18,6 +18,7 @@
     "test:payments": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/payment-test.mjs",
     "test:lms": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/lms-test.mjs",
     "test:prompts": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/prompt-test.mjs",
+    "test:security": "node scripts/security-test.mjs",
     "media:to-r2": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/media-to-r2.mjs"
   },
   "engines": {

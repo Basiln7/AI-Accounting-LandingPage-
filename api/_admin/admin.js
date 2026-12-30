@@ -65,7 +65,6 @@
     $('[data-user]').title = session.email;
     $('[data-user-role]').textContent = session.role === 'admin' ? 'Admin' : 'User';
     $('[data-2fa-warning]').hidden = !!session.two_factor;
-    $('[data-2fa-email]').textContent = session.email;
     // The server enforces the same rules (403); hiding the tabs just keeps the panel tidy.
     $$('[data-admin-only]').forEach((t) => { t.hidden = !isAdmin(); });
     const current = $('[data-tab][aria-selected="true"]');
@@ -87,14 +86,34 @@
   };
 
   /* ---------- Login / logout ---------- */
+  // Right password: the server emailed a code. Then only the code is asked for (null = back to email and password).
+  const codeStep = (r) => {
+    const f = $('[data-login]');
+    f.querySelectorAll('[data-step="password"]').forEach((x) => { x.hidden = !!r; });
+    f.querySelectorAll('[data-step="code"]').forEach((x) => { x.hidden = !r; });
+    $('[data-code-label]').textContent = r ? 'Code from the email' : 'Authenticator app code (only if you use the app)';
+    f.code.value = '';
+    if (!r) return;
+    $('[data-code-to]').textContent = r.again ? `We already sent a code to ${r.to} a moment ago. It still works.` : `We sent a 6-digit code to ${r.to}. It works for 10 minutes. Look in the Spam folder too.`;
+    f.code.focus();
+  };
+  $('[data-code-back]').addEventListener('click', () => { codeStep(null); $('[data-login]').password.value = ''; $('[data-login-msg]').textContent = ''; });
+  $('[data-code-again]').addEventListener('click', async (e) => {
+    const f = $('[data-login]'), b = e.currentTarget;
+    b.disabled = true; $('[data-login-msg]').textContent = '';
+    try { codeStep(await Store.signIn(f.email.value.trim(), f.password.value, '')); } catch (err) { $('[data-login-msg]').textContent = err.message; }
+    b.disabled = false;
+  });
   $('[data-login]').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.currentTarget;
-    const btn = f.querySelector('button');
+    const btn = f.querySelector('[type="submit"]');
     btn.disabled = true;
     $('[data-login-msg]').textContent = '';
     try {
-      await Store.signIn(f.email.value.trim(), f.password.value, f.code.value.replace(/\s/g, ''));
+      const r = await Store.signIn(f.email.value.trim(), f.password.value, f.code.value.replace(/\s/g, ''));
+      if (r && r.need === 'email_code') { codeStep(r); return; }
+      codeStep(null);
       f.reset();
       await start();
     } catch (err) {
@@ -276,6 +295,28 @@
     });
     return el('div', { class: 'lms' }, [el('span', { class: 'pstat pstat--lms-' + a.state, text: LMS_LABEL[a.state] }), line(why), other ? line('For ' + a.email) : null, give, a.state === 'done' && !other && l.status === 'enrolled' ? loginLink(l) : null]);
   };
+  // One phone number, several email addresses: the team asks the student and picks (api/leads.js)
+  const drawEmailCheck = (l) => {
+    const box = $('[data-dlg-email]');
+    box.hidden = !l.email_check;
+    if (!l.email_check) return box.replaceChildren();
+    box.replaceChildren(
+      el('strong', { text: 'Which email is right?' }),
+      el('p', { text: 'The form was sent with this phone number and another email address. It could be a mistake, or someone else. Call the student, ask for their email, then choose it here. Until then the course can\'t be opened.' }),
+      ...[...new Set([l.email, ...l.email_check].filter(Boolean))].map((email) => {
+        const b = el('button', { class: 'btn btn--sm btn--yellow', type: 'button', text: 'Use this' });
+        b.addEventListener('click', async () => {
+          if (!confirm(`Did the student tell you this address?\n\n${email}\n\nTheir course login will go there.`)) return;
+          b.disabled = true;
+          try {
+            await Store.confirmEmail(l.id, email);
+            l.email = email; delete l.email_check;
+            render(); openLead(l); toast('Email confirmed');
+          } catch (err) { toast(err.message, true); b.disabled = false; }
+        });
+        return el('div', { class: 'email-check__row' }, [el('span', { text: email }), b]);
+      }));
+  };
   const drawLms = (l) => { const box = $('[data-dlg-lms]'); box.hidden = !l.lms; box.replaceChildren(...(l.lms ? [lmsCell(l)] : [])); };
 
   /* ---------- Enquiries ---------- */
@@ -325,7 +366,8 @@
   const leadName = (l) => {
     const b = el('button', { class: 'link', text: l.name || '(no name)', type: 'button', title: 'Open details' });
     b.addEventListener('click', () => openLead(l));
-    return el('div', {}, [b, l.submission_count > 1 ? el('span', { class: 'repeat', text: '×' + l.submission_count, title: `Sent the form ${l.submission_count} times (merged by phone number)` }) : null]);
+    return el('div', {}, [b, l.submission_count > 1 ? el('span', { class: 'repeat', text: '×' + l.submission_count, title: `Sent the form ${l.submission_count} times (merged by phone number)` }) : null,
+      l.email_check ? el('span', { class: 'repeat repeat--warn', text: 'Check email', title: 'Two email addresses with one phone number: open Details' }) : null]);
   };
   const channelChip = (l) => el('span', { class: 'chan chan--' + channelOf(l).toLowerCase().replace(/[^a-z]+/g, '-'), text: channelOf(l) });
   const detailsButton = (l) => {
@@ -473,6 +515,7 @@
       p.amount_refunded ? el('span', { text: rupees(p.amount_refunded) + ' refunded' }) : null,
       payGroup(p) === 'open' && p.last_error ? el('span', { text: 'Reason: ' + p.last_error }) : null
     ])));
+    drawEmailCheck(lead);
     drawLms(lead);
     // Every time they sent the form (newest first)
     const subs = (lead.submissions || []).slice().reverse();
@@ -482,12 +525,13 @@
       el('strong', { text: fmtDate(x.at) }),
       el('span', { text: [x.plan, x.attribution && [x.attribution.channel, touchDetail(x.attribution)].filter(Boolean).join(' — ')].filter(Boolean).join(' · ') }),
       x.name && x.name !== lead.name ? el('span', { text: 'Name given: ' + x.name }) : null,
+      x.email && x.email !== lead.email ? el('span', { text: 'Email given: ' + x.email }) : null,
       x.message ? el('q', { text: x.message }) : null
     ])));
     $('[data-dlg-status]').value = lead.status;
     $('[data-dlg-notes]').value = lead.notes || '';
     $('[data-dlg-wa]').href = waLink(lead.phone);
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
   };
   $('[data-dlg-save]').addEventListener('click', async () => {
     if (!current) return;
@@ -1726,9 +1770,11 @@
     return [...bytes].map((b) => chars[b % chars.length]).join('').replace(/(.{4})(?!$)/g, '$1-');
   };
 
+  let emailCode = false;   // logins without an authenticator app get a code by email
   const loadAdmins = async () => {
     try {
-      adminRows = (await A.list()).admins;
+      const r = await A.list();
+      adminRows = r.admins; emailCode = r.email_code;
       renderAdmins();
     } catch (err) { toast('Could not load team: ' + err.message, true); }
   };
@@ -1743,7 +1789,7 @@
         nameCell,
         el('td', { text: a.email }),
         el('td', {}, [el('span', { class: 'role role--' + a.role, text: ROLE_LABEL[a.role] })]),
-        el('td', {}, [el('span', { class: a.two_factor ? 'twofa-on' : 'twofa-off', text: a.two_factor ? 'On' : 'Off' })]),
+        el('td', {}, [el('span', { class: a.two_factor || emailCode ? 'twofa-on' : 'twofa-off', text: a.two_factor ? 'App code' : emailCode ? 'Email code' : 'Off' })]),
         el('td', { text: a.last_login_at ? ago(a.last_login_at) : 'Never' }),
         el('td', { text: (a.created_at ? fmtDate(a.created_at) : '—') + (a.created_by ? ' · by ' + a.created_by : '') }),
         el('td', {}, [edit])

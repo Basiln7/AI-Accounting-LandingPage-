@@ -178,9 +178,9 @@ async function leadFor(doc) {
     const now = new Date();
     lead = { name, email, phone, phone_key: key, plan: doc.plan, status: 'new', notes: '', source: 'Online payment', channel: 'Unknown', submission_count: 1, created_at: now, last_submitted_at: now };
     lead._id = (await leads.insertOne(lead)).insertedId;
-  } else if (lead.name !== name || lead.email !== email || lead.plan !== doc.plan) {
-    // The login goes to whoever paid
-    await leads.updateOne({ _id: lead._id }, { $set: { name, email, plan: doc.plan } });
+  } else if (lead.name !== name || lead.email !== email || lead.plan !== doc.plan || lead.email_check) {
+    // The login goes to whoever paid, so there is no doubt about the address any more
+    await leads.updateOne({ _id: lead._id }, { $set: { name, email, plan: doc.plan }, $unset: { email_check: '' } });
   }
   return leads.findOne({ _id: lead._id });
 }

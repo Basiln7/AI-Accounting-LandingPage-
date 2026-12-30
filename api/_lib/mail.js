@@ -157,6 +157,7 @@ export const MAIL_KINDS = {
   team_lms: 'Team: course access',
   student_thanks: 'Student: thank-you',
   student_welcome: 'Student: welcome',
+  login_code: 'Admin: sign-in code',
   test: 'Test email',
   sample_thanks: 'Sample: thank-you',
   sample_welcome: 'Sample: welcome'
@@ -212,7 +213,7 @@ export async function sendMail(s, { to, subject, text, html, replyTo, attachment
 const digits = (v) => String(v || '').replace(/\D/g, '');
 
 /** The email for an enquiry event. `siteUrl` is the website saved with the SMTP settings. */
-export function leadMail(kind, lead, siteUrl, { payment, paying } = {}) {
+export function leadMail(kind, lead, siteUrl, { payment, paying, otherEmail } = {}) {
   const name = String(lead.name || 'Someone').trim();
   const plan = lead.plan ? ' (' + lead.plan + ')' : '';
   const content = {
@@ -233,6 +234,7 @@ export function leadMail(kind, lead, siteUrl, { payment, paying } = {}) {
     }
   }[kind];
   if (paying) content.note = 'They chose to pay online. When the payment succeeds you get a "Paid and enrolled" email. If none comes within half an hour, call them: they may be stuck at the payment.';
+  if (otherEmail) content.note = `CHECK THE EMAIL: this time they gave another email address (${otherEmail}). It could be someone else using this phone number. Call them, then open the enquiry in the admin panel and choose the right one.`;
   if (payment) Object.assign(content, {
     subject: `Paid and enrolled: ${name}${plan}`, badge: 'Paid online',
     intro: `paid ${inr(payment.amount)} on the website and is now enrolled.${payment.mode === 'test' ? ' This was a TEST payment: no real money.' : ''}`

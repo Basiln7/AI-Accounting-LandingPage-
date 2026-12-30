@@ -18,7 +18,7 @@ const KEY_ID = 'key_test', SECRET = 'pretend_lms_secret_0123456789', COURSE = 'a
 const RZP_SECRET = 'pretend_key_secret';
 const SETTINGS = { LMS_URL: `http://127.0.0.1:${LMS}`, LMS_WEBHOOK_KEY: `${KEY_ID}:${SECRET}`, LMS_COURSE_CODE: COURSE };
 Object.assign(process.env, {
-  NODE_ENV: '', VERCEL: '', MONGODB_URI: URI, MONGODB_DB: DB, SESSION_SECRET: crypto.randomBytes(32).toString('hex'), ADMIN_PATH: PANEL, TRUST_PROXY: '1', REQUIRE_2FA: '', SITE_URL: '', HOST: '', UPLOAD_DIR: '',
+  NODE_ENV: '', VERCEL: '', MONGODB_URI: URI, MONGODB_DB: DB, SESSION_SECRET: crypto.randomBytes(32).toString('hex'), ADMIN_PATH: PANEL, TRUST_PROXY: '1', REQUIRE_2FA: '', EMAIL_2FA: 'off', SITE_URL: '', HOST: '', UPLOAD_DIR: '',
   RAZORPAY_KEY_ID: '', RAZORPAY_KEY_SECRET: '', RAZORPAY_WEBHOOK_SECRET: '', ALLOW_PRIVATE_WEBHOOKS: '1', DISPATCH_EVERY_MINUTES: '0',
   R2_ACCOUNT_ID: '', R2_ACCESS_KEY_ID: '', R2_SECRET_ACCESS_KEY: '', R2_BUCKET: '', ...SETTINGS
 });

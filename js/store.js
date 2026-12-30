@@ -83,6 +83,7 @@
     },
     async listLeads() { return request('GET', 'leads'); },
     async updateLead(id, patch) { return request('PATCH', 'leads?id=' + encodeURIComponent(id), cleanPatch(patch)); },
+    async confirmEmail(id, email) { return request('PATCH', 'leads?id=' + encodeURIComponent(id), { confirm_email: email }); },
     async deleteLead(id) { return request('DELETE', 'leads?id=' + encodeURIComponent(id)); },
     // The login API only answers the panel at its secret address (first part of this page's path).
     async signIn(email, password, code) { return request('POST', 'auth', { email, password, code: code || '' }, { 'X-Admin-Path': location.pathname.split('/')[1] || '' }); },

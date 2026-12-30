@@ -9,6 +9,11 @@ import { grantForLead, lmsPlan } from './lms.js';
 
 export const NOTES_MAX = 2000;
 
+/** Two email addresses were given with one phone number (api/leads.js): the course must not go to the wrong person. */
+export const assertEmailChecked = (lead) => {
+  if (lead.email_check) throw new HttpError(409, 'This phone number was used with different email addresses. Open Details, ask the student which one is theirs, and choose it there first.');
+};
+
 /**
  * @param {ObjectId} _id
  * @param {{status?: string, notes?: string}} patch   notes replaces the notes
@@ -36,6 +41,7 @@ export async function updateLead(_id, patch, actor, { appendNote = '', occurredA
       const lastChange = before.status_changed_at || null;
       if (occurredAt && lastChange && occurredAt < lastChange) stale = true;
       else {
+        if (patch.status === 'enrolled' && actor.via !== 'payment') assertEmailChecked(before);
         set.status = patch.status;
         set.status_changed_at = now;
         changes.status = { from: current, to: patch.status };
@@ -50,7 +56,7 @@ export async function updateLead(_id, patch, actor, { appendNote = '', occurredA
 
     set.updated_at = now;
     const r = await col.updateOne(
-      { _id, status: before.status ?? null, notes: before.notes ?? null },
+      { _id, status: before.status ?? null, notes: before.notes ?? null, ...(set.status === 'enrolled' && actor.via !== 'payment' ? { email_check: null } : {}) },
       { $set: set });
     if (r.matchedCount === 0) continue;   // changed in between: read again and redo
 

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=DM+Sans:opsz,wght@9..40,400..800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="admin.css?v=32" />
+  <link rel="stylesheet" href="admin.css?v=33" />
 </head>
 <body>
 
@@ -18,10 +18,12 @@
     <form class="card login__card" data-login>
       <img src="../assets/logo-wordmark.webp" alt="The Ai Accounting" class="login__logo" width="900" height="700" />
       <h1>Admin sign in</h1>
-      <label class="field" data-email-field><span>Email</span><input name="email" type="email" autocomplete="username" /></label>
-      <label class="field"><span>Password</span><input name="password" type="password" autocomplete="current-password" required /></label>
-      <label class="field"><span>Authenticator code <small>(if two-step login is on)</small></span><input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" placeholder="123 456" /></label>
+      <label class="field" data-email-field data-step="password"><span>Email</span><input name="email" type="email" autocomplete="username" /></label>
+      <label class="field" data-step="password"><span>Password</span><input name="password" type="password" autocomplete="current-password" required /></label>
+      <p class="login__sent" data-step="code" data-code-to role="status" hidden></p>
+      <label class="field"><span data-code-label>Authenticator app code (only if you use the app)</span><input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" placeholder="123 456" /></label>
       <button class="btn btn--yellow" type="submit">Sign in</button>
+      <div class="login__more" data-step="code" hidden><button class="btn btn--sm" type="button" data-code-again>Send a new code</button><button class="btn btn--sm" type="button" data-code-back>Back</button></div>
       <p class="msg msg--error" data-login-msg role="alert"></p>
       <p class="login__hint">Keep this page's address private. Bookmark it rather than sharing it.</p>
     </form>
@@ -30,7 +32,7 @@
   <!-- DASHBOARD -->
   <div class="app" data-view="app" hidden>
     <div class="warn-banner" data-2fa-warning hidden role="status">
-      <strong>Two-step login is off for your account.</strong> Anyone who learns your password can see every enquiry. Turn it on with <code>npm run admin -- 2fa <span data-2fa-email></span></code>, then scan the code with Google or Microsoft Authenticator.
+      <strong>Two-step login is off for your account.</strong> Anyone who learns your password can see every enquiry. To turn it on, set up email under Site settings → Email notifications: every sign-in then needs a code sent to your email.
     </div>
     <header class="topbar">
       <a href="../" class="topbar__logo" title="View website"><img src="../assets/logo-wordmark.webp" alt="The Ai Accounting" width="900" height="700" /></a>
@@ -366,7 +368,7 @@
           <tbody data-admins></tbody>
         </table>
       </div>
-      <p class="count">Two-step login is turned on from the server: <code>npm run admin -- 2fa &lt;email&gt;</code></p>
+      <p class="count">Email code: after the password, a 6-digit code goes to the login's email address, so use addresses people can really open. It is on whenever email notifications are on. An authenticator app can be used instead: <code>npm run admin -- 2fa &lt;email&gt;</code></p>
     </section>
   </div>
 
@@ -580,6 +582,7 @@
       <summary>Online payments (<span data-dlg-pay-count></span>)</summary>
       <ol data-dlg-pay></ol>
     </details>
+    <div class="email-check" data-dlg-email hidden></div>
     <div class="lms-row" data-dlg-lms hidden></div>
     <details class="history" data-dlg-history-wrap hidden>
       <summary>Enquiry history (<span data-dlg-history-count>0</span>)</summary>
@@ -605,7 +608,7 @@
   <div class="toast" data-toast role="status" aria-live="polite"></div>
 
   <script src="../js/config.js?v=13"></script>
-  <script src="../js/store.js?v=25"></script>
-  <script src="admin.js?v=36"></script>
+  <script src="../js/store.js?v=28"></script>
+  <script src="admin.js?v=37"></script>
 </body>
 </html>

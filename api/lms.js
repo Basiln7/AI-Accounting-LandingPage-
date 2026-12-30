@@ -6,6 +6,7 @@
 //   POST ?action=link&lead=…   any login  — a link to send the student: choose a password and start (3 days)
 import { handler, send, db, requireAdmin, requireFullAdmin, toObjectId, query, HttpError } from './_lib/core.js';
 import { lmsConfig, lmsProblem, lmsOverview, testLms, grantForLead, deliverLms, accessToClient, entryForLead } from './_lib/lms.js';
+import { assertEmailChecked } from './_lib/lead-update.js';
 
 export default handler({
   async GET(req, res) {
@@ -27,6 +28,7 @@ export default handler({
       const lead = await d.collection('leads').findOne({ _id: toObjectId(q.get('lead')) });
       if (!lead) throw new HttpError(404, 'Enquiry not found.');
       if (lead.status !== 'enrolled') throw new HttpError(409, 'Mark them Enrolled first.');
+      assertEmailChecked(lead);
       if (!lead.email) throw new HttpError(400, 'This enquiry has no email address, and the LMS needs one for the login.');
       const row = await grantForLead(lead, admin.email);
       await deliverLms({ only: [row._id], limit: 1, deadlineMs: 15000 });
@@ -41,6 +43,7 @@ export default handler({
       const lead = await (await db()).collection('leads').findOne({ _id: toObjectId(q.get('lead')) });
       if (!lead) throw new HttpError(404, 'Enquiry not found.');
       if (lead.status !== 'enrolled') throw new HttpError(409, 'Mark them Enrolled first.');
+      assertEmailChecked(lead);
       const link = await entryForLead(lead);
       console.log(`[lms] ${admin.email} asked for a login link for enquiry ${lead._id}`);
       return send(res, 200, link);

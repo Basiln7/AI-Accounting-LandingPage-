@@ -1,6 +1,7 @@
 // /api/leads
 //   POST            public  — enquiry form submission (one lead per phone number: repeats are merged)
 //   GET             admin   — list enquiries (newest first)
+//   PATCH  ?id=...  admin   — { confirm_email }: which of the email addresses given with this phone number is right
 //   PATCH  ?id=...  admin   — update status / notes (other software: POST /api/inbound with an API key)
 //   DELETE ?id=...  admin   — delete an enquiry
 // Each change also emits an integration event (lead.created, lead.updated,
@@ -20,6 +21,11 @@ const WINDOW_MS = 10 * 60 * 1000; // …per 10 minutes from one IP
 const HISTORY_MAX = 20;           // submissions kept per lead
 // Fields a repeat enquiry may update. Empty values never erase what we already have.
 const MERGE_FIELDS = ['name', 'email', 'city', 'profile', 'plan', 'language', 'message'];
+// The form can't know who typed a phone number, and the course login goes to the enquiry's email. So once someone is
+// a student, or the form comes with another email address, these stay as they are. The other address waits in
+// "email_check" until the team confirms the right one; until then nobody can be enrolled with this enquiry.
+const GUARDED = new Set(['name', 'email', 'plan']);
+const EMAIL_CHECK_MAX = 20;
 
 const isoDeep = (v) => (v instanceof Date ? v.toISOString() : Array.isArray(v) ? v.map(isoDeep)
   : v && typeof v === 'object' && v.constructor === Object ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, isoDeep(x)])) : v);
@@ -40,7 +46,7 @@ async function saveEnquiry(leads, lead, attribution, now) {
     language: lead.language, profile: lead.profile, city: lead.city, page: attribution.page, attribution: last
   };
 
-  for (let tryNo = 0; tryNo < 3; tryNo++) {
+  for (let tryNo = 0; tryNo < 6; tryNo++) {
     // 1. New person? Insert. The unique phone_key index rejects it if this number already exists.
     const doc = {
       ...lead, phone_key: key, status: 'new', notes: '',
@@ -62,13 +68,18 @@ async function saveEnquiry(leads, lead, attribution, now) {
     const weak = WEAK_CHANNELS.has(last.channel);
     const set = { last_submitted_at: now, updated_at: now };
     if (!weak) Object.assign(set, { source: sourceLabel(last), channel: last.channel, 'attribution.last_touch': last });
-    for (const k of MERGE_FIELDS) if (lead[k]) set[k] = lead[k];
+    const known = await leads.findOne({ phone_key: key });
+    if (!known) continue; // deleted between the two steps: try inserting again
+    const otherEmail = lead.email && lead.email !== String(known.email || '').toLowerCase() ? lead.email : '';
+    const guard = !!otherEmail || known.status === 'enrolled' || !!known.email_check;
+    for (const k of MERGE_FIELDS) if (lead[k] && !(guard && GUARDED.has(k) && known[k])) set[k] = lead[k];
+    const flag = otherEmail && (known.email_check || []).length < EMAIL_CHECK_MAX;
     const before = await leads.findOneAndUpdate(
-      { phone_key: key },
-      { $set: set, $inc: { submission_count: 1 }, $push: { submissions: { $each: [submission], $slice: -HISTORY_MAX } } },
+      { _id: known._id, email: known.email ?? null, status: known.status ?? null },   // unchanged since we looked
+      { ...(flag ? { $addToSet: { email_check: otherEmail } } : {}), $set: set, $inc: { submission_count: 1 }, $push: { submissions: { $each: [submission], $slice: -HISTORY_MAX } } },
       { returnDocument: 'before' }
     );
-    if (!before) continue; // deleted between the two steps: try inserting again
+    if (!before) continue;
 
     const extra = {};
     if (!before.attribution || !before.attribution.first_touch) extra['attribution.first_touch'] = attribution.first_touch;
@@ -77,9 +88,22 @@ async function saveEnquiry(leads, lead, attribution, now) {
     if (before.status === 'not_interested') Object.assign(extra, { status: 'new', status_changed_at: now });
     if (Object.keys(extra).length) await leads.updateOne({ _id: before._id }, { $set: extra });
     const after = await leads.findOne({ _id: before._id });
-    return { created: false, before, after };
+    return { created: false, before, after, otherEmail };
   }
   throw new HttpError(503, 'Please try again.');
+}
+
+/** The team asked the student which address is theirs. Only one that was really given can be chosen. */
+async function confirmEmail(res, _id, email, admin) {
+  if (typeof email !== 'string' || !email) throw new HttpError(400, 'Choose one of the email addresses.');
+  const leads = (await db()).collection('leads');
+  const before = await leads.findOneAndUpdate(
+    { _id, $or: [{ email }, { email_check: email }], email_check: { $exists: true } },
+    { $set: { email, updated_at: new Date() }, $unset: { email_check: '' } }, { returnDocument: 'before' });
+  if (!before) throw new HttpError(409, 'This was changed in the meantime. Refresh the page.');
+  if (before.email !== email) await emit('lead.updated', { lead: leadPayload({ ...before, email }), changes: { fields: ['email'] }, changed_by: admin.email });
+  console.log(`[leads] ${admin.email} confirmed the email address of enquiry ${_id}`);
+  send(res, 200, { ok: true, email });
 }
 
 export default handler({
@@ -108,12 +132,12 @@ export default handler({
     } else {
       const changes = {
         resubmitted: { count: r.after.submission_count, channel: attribution.last_touch.channel },
-        fields: MERGE_FIELDS.filter((k) => lead[k] && lead[k] !== (r.before[k] || ''))
+        fields: MERGE_FIELDS.filter((k) => (r.after[k] || '') !== (r.before[k] || ''))
       };
       if (r.before.status !== r.after.status) changes.status = { from: r.before.status, to: r.after.status };
       const payload = leadPayload(r.after);
       await emit('lead.updated', { lead: payload, changes, changed_by: 'website' });
-      notifyLead('repeat_lead', payload, { paying: pay });
+      notifyLead('repeat_lead', payload, { paying: pay, otherEmail: r.otherEmail });
     }
     // Same answer either way, so nobody can use the form to find out whether a number is already registered.
     send(res, 201, { ok: true, ...(pay ? { checkout: checkoutTicket(r.after._id, lead) } : {}) });
@@ -141,7 +165,9 @@ export default handler({
   async PATCH(req, res) {
     const admin = await requireAdmin(req);
     const _id = toObjectId(query(req).get('id'));
-    const patch = cleanPatch(await readJson(req));
+    const body = await readJson(req);
+    if (body.confirm_email !== undefined) return confirmEmail(res, _id, body.confirm_email, admin);
+    const patch = cleanPatch(body);
     // Same code path as other software changing a lead (api/inbound.js): events, LMS, emails
     await updateLead(_id, patch, { label: admin.email, via: 'admin' });
     send(res, 200, { ok: true });

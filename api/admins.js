@@ -11,6 +11,7 @@ import {
   handler, send, readJson, db, requireFullAdmin, toObjectId, query, HttpError, normEmail, EMAIL_RE,
   hashPassword, passwordProblem, ROLES, roleOf, logSafe
 } from './_lib/core.js';
+import { emailCodeOn } from './_lib/login-code.js';
 
 const iso = (d) => (d instanceof Date ? d.toISOString() : null);
 const toClient = (a, me) => ({
@@ -35,7 +36,7 @@ export default handler({
     const me = await requireFullAdmin(req);
     const rows = await (await db()).collection('admins')
       .find({}, { projection: { password_hash: 0, totp_secret_enc: 0 } }).sort({ created_at: 1, email: 1 }).toArray();
-    send(res, 200, { admins: rows.map((a) => toClient(a, me)) });
+    send(res, 200, { admins: rows.map((a) => toClient(a, me)), email_code: await emailCodeOn() });
   },
 
   async POST(req, res) {

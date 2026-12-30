@@ -52,6 +52,7 @@ export async function db() {
       database.collection('login_attempts').createIndex({ at: 1 }, { expireAfterSeconds: 900 }),
       database.collection('login_attempts').createIndex({ key: 1, at: -1 }),
       database.collection('login_attempts').createIndex({ acct: 1, at: -1 }),
+      database.collection('login_codes').createIndex({ purge_at: 1 }, { expireAfterSeconds: 0 }),
       database.collection('admins').createIndex({ email: 1 }, { unique: true }),
       // Server-side sessions: sign-out really ends them; they delete themselves when they expire
       database.collection('sessions').createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 }),

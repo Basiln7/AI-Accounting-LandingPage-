@@ -33,7 +33,8 @@ Browser ──► Vercel (static files + 3 serverless functions in /api) ──�
 
 **Security:**
 - **Hidden admin panel:** there is no `/admin` page. The panel is served only at the secret address in `ADMIN_PATH` (an environment variable, so it is not in this public repository). Every other address returns the same 404 as any missing page, and the login API answers 404 to anyone not using the panel at that address. Scanners and bots that try `/admin`, `/wp-admin` and similar find nothing.
-- **Two-step login (TOTP):** works with Google/Microsoft Authenticator or Authy. Codes can't be reused, the secret is stored encrypted, and `REQUIRE_2FA=1` makes it mandatory.
+- **Two-step login by email:** after the right password a 6-digit code goes to the admin's email address (10 minutes, one use, 5 tries). On by itself while email notifications are on; emergency switch: `EMAIL_2FA=off`.
+- **Two-step login by app (TOTP), instead of email:** works with Google/Microsoft Authenticator or Authy. Codes can't be reused, the secret is stored encrypted, and `REQUIRE_2FA=1` makes it mandatory.
 - **Admin logins:** stored in MongoDB (`admins` collection). Passwords are saved only as salted **scrypt** hashes, never in plain text.
 - **Server-side sessions:** a random session id in an HttpOnly, `SameSite=Strict` cookie, valid for 12 hours. Signing out, changing the password, removing the admin or running `npm run admin -- signout-all` ends sessions on the server, so a copied cookie stops working.
 - **Brute-force limits:** 8 failed logins per IP and 20 per admin account per 15 minutes. These are counted safely even when guesses arrive at the same time. A wrong email takes as long to reject as a wrong password, and the error never says which part was wrong.
