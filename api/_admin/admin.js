@@ -243,7 +243,7 @@
   };
 
   /* ---------- Course access in the LMS ---------- */
-  const LMS_LABEL = { done: 'LMS access given', waiting: 'LMS access: sending', failed: 'LMS access failed', closed: 'LMS access closed', none: 'No LMS access yet' };
+  const LMS_LABEL = { done: 'LMS access given', waiting: 'LMS access: sending', failed: 'LMS access failed', closed: 'LMS access closed', none: 'No LMS access yet', app: 'Opened by another app' };
   const sameEmail = (l) => !l.lms.email || l.lms.email === (l.email || '').trim().toLowerCase();
   // For students who can't find the LMS's email: a link the team sends on WhatsApp. Two steps, because browsers
   // block a window that opens by itself after waiting for the server.
@@ -277,14 +277,14 @@
   const lmsCell = (l) => {
     const a = l.lms;
     if (!a) return el('span', { class: 'muted', text: '–' });
-    const why = a.state === 'failed' || a.state === 'waiting' ? a.error : a.state === 'done' && a.expires_at ? 'Until ' + new Date(a.expires_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    const why = a.state === 'failed' || a.state === 'waiting' ? a.error : a.state === 'done' && a.expires_at ? 'Until ' + new Date(a.expires_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : a.state === 'app' ? `${a.by} opens their account, after its own payment check.` : '';
     const other = !sameEmail(l);
     // Only for people marked Enrolled; the server checks the same
-    const can = l.status === 'enrolled' && (other || a.state === 'none' || a.state === 'closed' || a.state === 'failed' || (a.state === 'waiting' && a.attempts > 0));
+    const can = l.status === 'enrolled' && (other || a.state === 'none' || a.state === 'app' || a.state === 'closed' || a.state === 'failed' || (a.state === 'waiting' && a.attempts > 0));
     const give = can ? el('button', { class: 'btn btn--sm btn--yellow', type: 'button', text: !other && (a.state === 'failed' || a.state === 'waiting') ? 'Try again' : 'Give access' }) : null;
     if (give) give.addEventListener('click', async () => {
       if (!l.email) { toast('This enquiry has no email address, and the LMS needs one for the login.', true); return; }
-      if (give.textContent === 'Give access' && !confirm(`Open the course in the LMS for ${l.name || 'this student'}?\n\nEmail: ${l.email}\n\nThe login goes to this address.`)) return;
+      if (give.textContent === 'Give access' && !confirm(`Open the course in the LMS for ${l.name || 'this student'}?\n\nEmail: ${l.email}\n\nThe login goes to this address.${a.state === 'app' ? `\n\n${a.by} normally does this itself after the payment. Only continue if it did not.` : ''}`)) return;
       give.disabled = true; give.textContent = 'Sending…';
       try {
         l.lms = (await Store.lms.give(l.id)).lms;
@@ -1013,6 +1013,21 @@
     try { keyData = await Keys.list(); renderKeys(); }
     catch (err) { toast('Could not load API keys: ' + err.message, true); }
   };
+  // On each app that can mark people Enrolled: does it open the LMS accounts itself? (api/_lib/lead-update.js)
+  const opensLmsBox = (x, name, api, reload) => {
+    const box = el('input', { type: 'checkbox' });
+    box.checked = x.opens_lms;
+    box.addEventListener('change', async () => {
+      box.disabled = true;
+      try { await api.update(x.id, { opens_lms: box.checked }); toast(box.checked ? `Saved: ${name} opens the LMS accounts` : 'Saved: this website opens the LMS accounts'); await reload(); }
+      catch (err) { box.checked = !box.checked; toast(err.message, true); }
+      box.disabled = false;
+    });
+    return el('label', { class: 'check dest__lms' }, [box, el('span', {}, [
+      el('strong', { text: 'This app opens LMS accounts for the enquiries it marks Enrolled' }),
+      el('small', { text: 'When on, this website does not open the course for them, and their welcome email tells them to wait for the email from Any Items.' })
+    ])]);
+  };
   const keyCard = (k) => {
     const toggle = el('input', { type: 'checkbox', 'aria-label': 'Turn the key ' + k.name + ' on or off' });
     toggle.checked = k.enabled;
@@ -1034,6 +1049,7 @@
       el('div', { class: 'chips' }, [el('span', { class: 'chip', text: 'Change status & add notes', title: (k.scopes || []).join(', ') })]),
       el('span', { class: 'dest__health' + (k.last_used_at ? ' ok' : ''), text: k.last_used_at ? `✓ Last used ${ago(k.last_used_at)} · ${k.use_count} request${k.use_count === 1 ? '' : 's'}` : 'Not used yet' }),
       k.destination ? el('span', { class: 'dest__health', text: 'Its changes are not sent back to: ' + k.destination }) : null,
+      opensLmsBox(k, k.name, Keys, loadKeys),
       el('span', { class: 'dest__health', text: `Created ${fmtDate(k.created_at)}${k.created_by ? ' by ' + k.created_by : ''}` }),
       el('div', { class: 'dest__actions' }, [del])
     ]);
@@ -1128,7 +1144,7 @@
       document.createTextNode(`, using the code you made for "${l.name}" ${ago(l.created_at)}. It wants to send:`)
     ]),
     eventChips(l.events),
-    el('span', { class: 'dest__health', text: 'Approve only if you gave this code to this app yourself. Its changes then work like yours: on Enrolled, the LMS and the welcome email follow.' }),
+    el('span', { class: 'dest__health', text: 'Approve only if you gave this code to this app yourself. Its changes then work like yours: on Enrolled, the LMS and the welcome email follow. If it opens the LMS accounts itself, turn that on afterwards on its card.' }),
     el('div', { class: 'dest__actions' }, [
       linkBtn('Approve', () => act(l, 'approve', `${l.sender.name} connected`), 'btn btn--yellow btn--sm'),
       linkBtn('Reject', async () => { if (confirm(`Reject ${l.sender.name}? Nothing it sends will be accepted.`)) await act(l, 'reject', 'Rejected'); }, 'btn btn--danger btn--sm')
@@ -1149,6 +1165,7 @@
     if (l.status === 'active') {
       lines.push(el('span', { class: 'dest__health' + (l.last_event_at ? ' ok' : ''), text: l.last_event_at ? `✓ Last received ${ago(l.last_event_at)} · ${l.event_count} message${l.event_count === 1 ? '' : 's'}` : 'Approved. Nothing received yet.' }));
       if (l.reply_destination) lines.push(el('span', { class: 'dest__health', text: 'Its changes are not sent back to: ' + l.reply_destination }));
+      if (l.events.includes('lead.update')) lines.push(opensLmsBox(l, title, Links, loadLinks));
     }
     if (l.decided_at && l.status !== 'active') lines.push(el('span', { class: 'dest__health', text: `${label} ${ago(l.decided_at)}${l.decided_by ? ' by ' + l.decided_by : ''}` }));
     const actions = [];

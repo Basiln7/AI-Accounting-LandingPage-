@@ -56,6 +56,7 @@ export const linkToClient = (x, origin, destNames = new Map()) => {
     sender: x.sender || null, events: x.events || [], secret_hint: x.secret_hint || '',
     reply_destination_id: x.reply_destination_id ? String(x.reply_destination_id) : '',
     reply_destination: x.reply_destination_id ? destNames.get(String(x.reply_destination_id)) || '(deleted)' : '',
+    opens_lms: x.opens_lms === true,
     created_at: iso(x.created_at), created_by: x.created_by || '',
     requested_at: iso(x.requested_at), decided_at: iso(x.decided_at), decided_by: x.decided_by || '',
     last_event_at: iso(x.last_event_at), event_count: x.event_count || 0

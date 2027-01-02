@@ -5,7 +5,7 @@
 //   POST   ?action=reject&id=    a pending request → rejected: the other app is told on its next check
 //   POST   ?action=disconnect&id=  active → revoked: later events get 410 Gone, so the other app stops
 //   POST   ?action=new-code&id=  a fresh code for a link nobody has used yet
-//   PATCH  ?id=  { name?, reply_destination_id? }
+//   PATCH  ?id=  { name?, reply_destination_id?, opens_lms? }   opens_lms: that app opens the LMS accounts itself
 //   DELETE ?id=                  remove a link that is not active
 import { handler, send, readJson, db, requireFullAdmin, query, HttpError, ObjectId, siteOrigin } from './_lib/core.js';
 import { ACCEPTS, LINK_ID_RE, MAX_LINKS, newInvite, linkUrl, linkToClient, effectiveStatus, findReplyDestination } from './_lib/link.js';
@@ -106,6 +106,10 @@ export default handler({
         if (!dest) throw new HttpError(400, 'That destination no longer exists.');
         set.reply_destination_id = dest._id;
       }
+    }
+    if (body.opens_lms !== undefined) {
+      if (typeof body.opens_lms !== 'boolean') throw new HttpError(400, 'Invalid value for "opens_lms".');
+      set.opens_lms = body.opens_lms;
     }
     if (!Object.keys(set).length) throw new HttpError(400, 'Nothing to update.');
     const r = await d.collection('links').updateOne({ _id: id }, { $set: { ...set, updated_at: new Date() } });

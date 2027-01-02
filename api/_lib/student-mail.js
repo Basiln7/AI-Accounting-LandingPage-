@@ -93,9 +93,15 @@ export function thanksMail(lead, site = {}, opts = {}) {
   return { subject: 'We received your enquiry – The Ai Accounting', html, text, attachments, replyTo: c.email };
 }
 
-/** Welcome email when the team marks the enquiry Enrolled. */
+/**
+ * Welcome email when someone is Enrolled. They may have no LMS password yet, so signing in is never the main button.
+ * The LMS's own email has different subjects, so we describe it instead of naming it.
+ *   opts.lmsUrl    we open their account in the LMS (or know its address)
+ *   opts.lmsByApp  another app opens it, later: after the payment is confirmed there
+ */
 export function welcomeMail(lead, site = {}, opts = {}) {
   const c = contact(site);
+  const onLms = opts.lmsUrl || opts.lmsByApp;
   const name = firstName(lead.name);
   const plan = PLANS.has(lead.plan) ? lead.plan : '';
 
@@ -103,11 +109,12 @@ export function welcomeMail(lead, site = {}, opts = {}) {
     preheader: 'You are enrolled. Here is how to start learning.',
     badge: "You're enrolled",
     title: name ? `Welcome aboard, ${name}!` : 'Welcome aboard!',
-    intro: `You are now enrolled in AI for Accountants${plan ? ' (' + plan + ')' : ''}. We are glad to have you with us. Your recorded lessons are ready whenever you are.`,
-    aside: wantsMalayalam(lead.language) ? (opts.lmsUrl ? 'The Ai Accounting-ലേക്ക് സ്വാഗതം! പാസ്‌വേഡ് സെറ്റ് ചെയ്യാനുള്ള ലിങ്ക് മറ്റൊരു ഇമെയിലിൽ ലഭിക്കും. അത് തുറന്ന് പഠനം തുടങ്ങാം.' : 'The Ai Accounting-ലേക്ക് സ്വാഗതം! കോഴ്സ് കാണാനുള്ള ലോഗിൻ വിവരങ്ങൾ ഞങ്ങൾ WhatsApp-ലും ഇമെയിലിലും അയയ്ക്കും.') : '',
+    intro: `You are now enrolled in AI for Accountants${plan ? ' (' + plan + ')' : ''}. We are glad to have you with us.${opts.lmsByApp ? '' : ' Your recorded lessons are ready whenever you are.'}`,
+    aside: wantsMalayalam(lead.language) ? (onLms ? 'The Ai Accounting-ലേക്ക് സ്വാഗതം! പാസ്‌വേഡ് തിരഞ്ഞെടുക്കാനുള്ള ബട്ടണുമായി Any Items-ൽ നിന്ന് ഒരു ഇമെയിൽ ലഭിക്കും. അത് തുറന്ന് ബട്ടൺ അമർത്തുക. അവിടെ നേരത്തേ പാസ്‌വേഡ് ഉണ്ടെങ്കിൽ ഈ ഇമെയിൽ വിലാസം ഉപയോഗിച്ച് സൈൻ ഇൻ ചെയ്യാം.' : 'The Ai Accounting-ലേക്ക് സ്വാഗതം! കോഴ്സ് കാണാനുള്ള ലോഗിൻ വിവരങ്ങൾ ഞങ്ങൾ WhatsApp-ലും ഇമെയിലിലും അയയ്ക്കും.') : '',
     stepsTitle: 'Getting started',
     steps: [
-      opts.lmsUrl ? { title: 'Choose your password', text: 'Your lessons are on Any Items, our learning site. New there? Open its email, "Activate your account", and press its button to choose your password. The link works for 3 days; after that, use "Forgot password" on the sign-in page. Already have an account there? Just sign in with this email address.' }
+      opts.lmsByApp ? { title: 'Choose your password', text: "You'll get an email from Any Items with a button to choose your password. Open it and press the button. Already have a password there? Sign in with this email address." }
+        : opts.lmsUrl ? { title: 'Choose your password', text: 'Your lessons are on Any Items, our learning site. New there? You\'ll get an email from Any Items with a button to choose your password. Open it and press the button. It works for 3 days; after that, use "Forgot password" on the sign-in page. Already have a password there? Sign in with this email address.' }
         : { title: 'Watch for your access details', text: 'We will send the link and login for your recorded lessons on WhatsApp and by email.' },
       { title: 'Learn at your own pace', text: 'Watch the lessons any time, as often as you like, for 2 full years. Try each one in Excel as you go.' },
       { title: 'Keep a laptop ready', text: 'A laptop or desktop with Excel and a free ChatGPT account is all you need. We will show you the rest.' },
@@ -126,10 +133,11 @@ export function welcomeMail(lead, site = {}, opts = {}) {
       ] : [])
     ],
     buttons: [
-      opts.lmsUrl ? { href: opts.lmsUrl + '/login', label: 'Sign in to your course', tone: 'yellow' } : null,
-      c.wa ? { href: waLink(c.wa, `Hi, I just enrolled in AI for Accountants${name ? '. My name is ' + name : ''}.`), label: 'Message us on WhatsApp', tone: opts.lmsUrl ? 'white' : 'yellow' } : null,
+      c.wa ? { href: waLink(c.wa, `Hi, I just enrolled in AI for Accountants${name ? '. My name is ' + name : ''}.`), label: 'Message us on WhatsApp', tone: 'yellow' } : null,
+      opts.lmsUrl && !opts.lmsByApp ? { href: opts.lmsUrl + '/login', label: 'Sign in to your course', tone: 'white' } : null,
       c.tel ? { href: 'tel:+' + c.tel, label: 'Call us', tone: 'white' } : null
     ].filter(Boolean),
+    link: opts.lmsUrl && opts.lmsByApp ? { href: opts.lmsUrl + '/login', label: 'Already have a password? Sign in' } : null,
     note: 'Stuck on a lesson or have a question? Reply to this email or message us on WhatsApp. We are happy to help.',
     signoff: 'Happy learning,\nThe Ai Accounting Team',
     siteUrl: opts.siteUrl,

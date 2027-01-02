@@ -35,6 +35,7 @@ export const keyToClient = (k, destNames = new Map()) => ({
   id: String(k._id), name: k.name, hint: keyHint(k.key_id), scopes: k.scopes, enabled: k.enabled,
   destination_id: k.destination_id ? String(k.destination_id) : '',
   destination: k.destination_id ? destNames.get(String(k.destination_id)) || '(deleted)' : '',
+  opens_lms: k.opens_lms === true,
   created_at: iso(k.created_at), created_by: k.created_by || '',
   last_used_at: iso(k.last_used_at), use_count: k.use_count || 0
 });

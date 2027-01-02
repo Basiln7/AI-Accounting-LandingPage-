@@ -45,6 +45,7 @@ function button({ href, label, tone = 'yellow' }) {
  * @param {string} [o.quote]     a longer text (the visitor's message), shown in a yellow box
  * @param {string} [o.quoteLabel]
  * @param {Array<{href,label,tone}>} [o.buttons]
+ * @param {{href,label}} [o.link]  a small plain link under the buttons
  * @param {string} [o.note]      small text under the buttons
  * @param {string} [o.siteUrl]   the website, linked in the footer
  * @param {string} [o.footer]    why the reader gets this email
@@ -130,6 +131,7 @@ ${steps.map((st, i) => `<tr>
       ${o.rowsTitle && table ? label(o.rowsTitle) : ''}${table}
       ${quote}
       ${buttons.length ? `<table role="presentation" class="btn-row" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 6px"><tr>${buttons.join('')}</tr></table>` : ''}
+      ${o.link && safeHref(o.link.href) ? `<p style="margin:6px 0 0;font-family:${FONT};font-size:14px;line-height:21px"><a href="${esc(safeHref(o.link.href))}" target="_blank" style="color:${BRAND.blue};text-decoration:underline">${esc(o.link.label)}</a></p>` : ''}
       ${o.note ? `<p style="margin:10px 0 0;font-family:${FONT};font-size:14px;line-height:21px;color:${BRAND.muted}">${esc(o.note)}</p>` : ''}
       ${signoff}
     </td></tr>
@@ -156,6 +158,7 @@ ${steps.map((st, i) => `<tr>
     ...(o.quote ? ['', (o.quoteLabel || 'Message') + ':', o.quote] : []),
     '',
     ...(o.buttons || []).filter((b) => safeHref(b.href)).map((b) => `${b.label}: ${b.href.replace(/^mailto:|^tel:/, '')}`),
+    ...(o.link && safeHref(o.link.href) ? [`${o.link.label}: ${o.link.href}`] : []),
     o.note || '', '',
     ...(o.signoff ? [o.signoff, ''] : []),
     '—', site || 'The Ai Accounting', o.footer || ''

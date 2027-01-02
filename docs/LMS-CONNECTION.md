@@ -87,6 +87,32 @@ The student does not need their email. The "You're enrolled!" screen, in English
 The link works for 3 days and only for that student, so send it only to their own number. If they have a password already,
 the message has the sign-in page instead: the LMS never lets anyone skip an existing password.
 
+## When your Sales CRM opens the accounts itself
+
+The Sales CRM has its own LMS key. It opens the account once **its** payment is confirmed. This website must then not
+open the course as well, or the student gets in before paying and the LMS doesn't count them as the CRM's student.
+
+Each connected app has a setting for this: **This app opens LMS accounts for the enquiries it marks Enrolled**. It is off by default.
+
+**Do this once, after this version is live:**
+
+1. Admin → **Integrations** → scroll to **Receiving from**.
+2. On the **Sales CRM**'s card, tick **This app opens LMS accounts for the enquiries it marks Enrolled**.
+
+If the CRM uses an API key instead, tick it on that key's card, under **API keys**.
+
+| When that app marks someone Enrolled | Off | On |
+|---|---|---|
+| Course in the LMS | This website opens it at once | This website does nothing. The app opens it |
+| Enquiry, webhooks and team email | As always | The same |
+| Student's welcome email | Has a **Sign in to your course** button | Says to wait for the email from Any Items. Only a small sign-in link |
+| In Enquiries | **LMS access given** | **Opened by another app**, with its name |
+
+- The setting counts for changes that arrive after you tick it. It doesn't change students who were enrolled before.
+- Online payments on this website always open the course here, whatever the setting.
+- **Give access** still works for these students. Use it only when the other app did not open the account.
+- This website can't see whether the other app has opened the account. Check that in the Sales CRM.
+
 ## Keep the emails out of spam
 
 The LMS sends from the address in `MAIL_FROM` in `/lms/.env`. A personal Gmail address for a business site often lands in
@@ -101,7 +127,7 @@ Google's rules: <https://support.google.com/mail/answer/81126>
 - A link works once. The button's link lasts 1 hour, the WhatsApp one 3 days. A new link replaces the old one.
 - The email address stays "not confirmed" in the LMS, because paying doesn't prove whose address it is.
 
-The welcome email has the steps and a sign-in button too. Reloading the page shows the button again, not the payment form.
+The welcome email has the steps too. Its main button is **Message us on WhatsApp**, because a new student has no password yet; **Sign in to your course** is the second one. It doesn't name the LMS's email, because its subject is not always the same. Reloading the page shows the button again, not the payment form.
 The page and the email call the LMS "Any Items". If you rename it, change the name in `index.html`, `js/i18n.js` and `api/_lib/student-mail.js`.
 
 ## What you see in Enquiries
@@ -113,13 +139,14 @@ The page and the email call the LMS "Any Items". If you rename it, change the na
 | **LMS access failed** | We stopped. The reason is shown. Fix it and press **Try again** |
 | **LMS access closed** | Closed after a full refund |
 | **No LMS access yet** | Enrolled before this was connected. Press **Give access** |
+| **Opened by another app** | The app that marked them Enrolled opens the account itself (see above) |
 
 The team also gets one email when a student has no access and a person has to look at it.
 
 ## The rules
 
 - The account belongs to the **email that paid**. Someone who already has a student account keeps it and gets the course added.
-- Marking someone **Enrolled** yourself opens the course too. Changing Enrolled back to something else does **not** close it.
+- Marking someone **Enrolled** yourself opens the course too. So does a connected app, unless it opens the accounts itself (see above). Changing Enrolled back to something else does **not** close it.
 - A **full refund** closes the course. A part refund does not. Nor does a refund when the student has another valid payment, or got access by hand.
 - Test payments never open the course on the live site.
 - Old enquiries with another plan (such as Live batch) are not opened by themselves. Press **Give access** if they should have the recorded course.

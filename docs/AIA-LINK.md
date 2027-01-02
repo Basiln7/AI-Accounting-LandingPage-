@@ -173,5 +173,20 @@ await sendEvent(link, 'lead.update', { lead_id, status: 'enrolled' });
 | Receiver: Admin → Integrations → **Receive data from an app** (URL + code, Approve / Reject) | `api/links.js` (admin), `api/connect.js` (the webhook URL) |
 | What it accepts as a receiver | `lead.update` with `data: { lead_id \| phone \| email, status?, note?, occurred_at? }`, the same fields as the API in `docs/CRM-RECEIVER.md` §8. A change is never sent back to the app it came from. |
 
+### When the other app opens the LMS accounts itself (receiving side)
+
+By default, a `lead.update` with `status: "enrolled"` also opens the course in the LMS, like a click in the admin panel.
+If the other app opens LMS accounts on its own (the Sales CRM does, after its payment is confirmed), the admin ticks
+**This app opens LMS accounts for the enquiries it marks Enrolled** on its card: Admin → Integrations → the Sales CRM's card.
+
+- It is stored here only, as `opens_lms` on the connection (`PATCH /api/links?id=…`), or on the API key
+  (`PATCH /api/api-keys?id=…`). It is off by default.
+- **Nothing in the protocol changes.** The sender sends the same fields and gets the same answers.
+- On: the enquiry is still marked Enrolled, `student.enrolled` and `lead.updated` are still sent, and the team is still
+  emailed. This site doesn't ask the LMS for anything, and the student's welcome email has no sign-in button.
+- A new connection starts with it off again. Tick it again if you connect the app anew.
+
+More: [LMS-CONNECTION.md](LMS-CONNECTION.md#when-your-sales-crm-opens-the-accounts-itself).
+
 Plain webhook URLs without a code (Zapier, Make, n8n) and API keys still work as before, for tools
 that don't speak this protocol.

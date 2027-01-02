@@ -152,7 +152,7 @@ export default async function inbound(req, res) {
 
     const col = d.collection('leads');
     const { lead: found, by } = await findLead(col, input);
-    const actor = { label: 'API: ' + key.name, via: 'api', key_id: key.key_id, key_name: key.name, skipDestinationId: key.destination_id || null };
+    const actor = { label: 'API: ' + key.name, via: 'api', key_id: key.key_id, key_name: key.name, skipDestinationId: key.destination_id || null, opensLms: key.opens_lms === true };
     const { lead, changes, stale } = await updateLead(found._id, input.status ? { status: input.status } : {}, actor, {
       appendNote: input.note ? noteLine(key.name, input.note) : '',
       occurredAt: input.occurred_at ? new Date(input.occurred_at) : null

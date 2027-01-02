@@ -16,7 +16,7 @@ const DB = 'aiaccounting_lmstest_' + process.pid;
 const [WEB, LMS, SMTP] = [5321, 5322, 5323];
 const KEY_ID = 'key_test', SECRET = 'pretend_lms_secret_0123456789', COURSE = 'ai-accounting-course', PANEL = 'lms-test-panel-0123';
 const RZP_SECRET = 'pretend_key_secret';
-const SETTINGS = { LMS_URL: `http://127.0.0.1:${LMS}`, LMS_WEBHOOK_KEY: `${KEY_ID}:${SECRET}`, LMS_COURSE_CODE: COURSE };
+const SETTINGS = { LMS_URL: `http://localhost:${LMS}`, LMS_WEBHOOK_KEY: `${KEY_ID}:${SECRET}`, LMS_COURSE_CODE: COURSE };
 Object.assign(process.env, {
   NODE_ENV: '', VERCEL: '', MONGODB_URI: URI, MONGODB_DB: DB, SESSION_SECRET: crypto.randomBytes(32).toString('hex'), ADMIN_PATH: PANEL, TRUST_PROXY: '1', REQUIRE_2FA: '', EMAIL_2FA: 'off', SITE_URL: '', HOST: '', UPLOAD_DIR: '',
   RAZORPAY_KEY_ID: '', RAZORPAY_KEY_SECRET: '', RAZORPAY_WEBHOOK_SECRET: '', ALLOW_PRIVATE_WEBHOOKS: '1', DISPATCH_EVERY_MINUTES: '0',
@@ -26,6 +26,7 @@ const { db, closeDb, hashPassword, phoneKey } = await import('../api/_lib/core.j
 const { recordPayment } = await import('../api/_lib/payments.js');
 const { updateLead } = await import('../api/_lib/lead-update.js');
 const lib = await import('../api/_lib/lms.js');
+const { sign, newSecret } = await import('../api/_lib/events.js');
 const { studentMailFor, SAMPLE_LEAD } = await import('../api/_lib/mail.js');
 
 let passed = 0, failed = 0;
@@ -84,8 +85,8 @@ const lms = http.createServer(async (req, res) => {
   out(200, answer);
 });
 
-/* ---------- Pretend mail server: only the subjects ---------- */
-const subjects = [];
+/* ---------- Pretend mail server ---------- */
+const subjects = [], letters = [];   // letters: the whole emails
 const smtp = net.createServer((s) => {
   let data = false, buf = '';
   s.on('error', () => {}); s.write('220 test\r\n');
@@ -95,7 +96,7 @@ const smtp = net.createServer((s) => {
       const end = data ? '\r\n.\r\n' : '\r\n', i = buf.indexOf(end);
       if (i < 0) break;
       const line = buf.slice(0, i); buf = buf.slice(i + end.length);
-      if (data) { subjects.push((line.match(/^Subject: (.*)$/m) || [])[1]); data = false; s.write('250 ok\r\n'); }
+      if (data) { subjects.push((line.match(/^Subject: (.*)$/m) || [])[1]); letters.push(line); data = false; s.write('250 ok\r\n'); }
       else if (/^DATA/i.test(line)) { data = true; s.write('354 go\r\n'); } else if (/^QUIT/i.test(line)) s.end('221 bye\r\n'); else s.write('250 ok\r\n');
     }
   });
@@ -436,9 +437,103 @@ try {
   await test('connected: "choose your password" and a button; not connected: as before', () => {
     const mail = () => studentMailFor('enrolled', SAMPLE_LEAD, {}, {}).mail;
     process.env.LMS_URL = 'https://lms.example.com';
-    assert.match(mail().text, /Activate your account.*choose your password/s); assert.ok(mail().html.includes('href="https://lms.example.com/login"')); assert.match(mail().text, /2 full years/);
+    assert.match(mail().text, /an email from Any Items with a button to choose your password/); assert.ok(!/Activate your account/.test(mail().text + mail().html)); assert.ok(mail().html.includes('href="https://lms.example.com/login"')); assert.match(mail().text, /2 full years/);
     process.env.LMS_URL = process.env.LMS_WEBHOOK_KEY = process.env.LMS_COURSE_CODE = '';
     try { assert.match(mail().text, /We will send the link and login/); assert.ok(!mail().html.includes('Sign in to your course')); } finally { Object.assign(process.env, SETTINGS); }
+  });
+  // The yellow (main) button is WhatsApp; signing in is a white one, or only a small link when another app opens the account
+  const CONTACT = { whatsapp: '+91 98470 00000', phone: '+91 98470 00000' };
+  const colour = (html, label) => { const m = [...html.matchAll(/<td style="background:(#\w+);border:3px[^>]*>\s*<a [^>]*>([^<]*)<\/a>/g)].find((x) => x[2] === label); return m ? m[1].toUpperCase() : null; };
+  await test('the main button is WhatsApp, never Sign in: by the team, after paying and from an app', () => {
+    for (const ctx of [{}, { payment: { amount: 149900, paid_at: new Date(), payment_id: 'pay_x' } }]) {
+      const { html } = studentMailFor('enrolled', SAMPLE_LEAD, CONTACT, {}, ctx).mail;
+      assert.notEqual(colour(html, 'Message us on WhatsApp'), null); assert.notEqual(colour(html, 'Message us on WhatsApp'), '#FFFFFF'); assert.equal(colour(html, 'Sign in to your course'), '#FFFFFF');
+    }
+    const { html, text } = studentMailFor('enrolled', SAMPLE_LEAD, CONTACT, {}, { lmsByApp: true }).mail;
+    assert.notEqual(colour(html, 'Message us on WhatsApp'), null); assert.notEqual(colour(html, 'Message us on WhatsApp'), '#FFFFFF'); assert.equal(colour(html, 'Sign in to your course'), null);
+    assert.ok(text.includes("1. Choose your password You'll get an email from Any Items with a button to choose your password. Open it and press the button. Already have a password there? Sign in with this email address."));
+    assert.match(text, /Any Items-ൽ നിന്ന് ഒരു ഇമെയിൽ/); assert.ok(!/lessons are ready/.test(text)); assert.match(text, /Already have a password\? Sign in: http/);
+    // Another app opens it although this website has no LMS connection, or the plan is not ours to open
+    assert.match(studentMailFor('enrolled', { ...SAMPLE_LEAD, plan: 'Live batch' }, CONTACT, {}, { lmsByApp: true }).mail.text, /email from Any Items/);
+    process.env.LMS_URL = process.env.LMS_WEBHOOK_KEY = process.env.LMS_COURSE_CODE = '';
+    try { const m = studentMailFor('enrolled', SAMPLE_LEAD, CONTACT, {}, { lmsByApp: true }).mail; assert.match(m.text, /email from Any Items/); assert.ok(!m.html.includes('/login')); } finally { Object.assign(process.env, SETTINGS); }
+  });
+
+  section('An app that opens the LMS accounts itself (the Sales CRM)');
+  await d.collection('settings').updateOne({ _id: 'smtp' }, { $set: { notify: { new_lead: false, repeat_lead: false, enrolled: true }, student: { student_thanks: false, student_welcome: true } } });
+  await d.collection('settings').updateOne({ _id: 'site' }, { $set: CONTACT }, { upsert: true });
+  const E = d.collection('events'), post = (p, headers, body) => fetch(`http://localhost:${WEB}${p}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body });
+  // Connected exactly as the CRM does it: URL and code, request, approval, then signed events
+  const secret = newSecret();
+  const signed = async (url, type, data, eventId = id('evt_')) => {
+    const raw = JSON.stringify({ id: eventId, type, version: 1, data }), ts = Math.floor(Date.now() / 1000);
+    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'webhook-id': eventId, 'webhook-timestamp': String(ts), 'webhook-signature': sign(secret, eventId, ts, raw) }, body: raw });
+    return { status: r.status, data: await r.json() };
+  };
+  const link = (await web('POST', '/api/links', { cookie: boss, body: { name: 'Sales CRM' } })).data, linkId = link.link.id;
+  await post('/api/connect?id=' + linkId, {}, JSON.stringify({ type: 'connection.request', version: 1, code: link.code, sender: { name: 'Sales CRM', site: 'https://crm.example.com' }, events: ['lead.update'], secret }));
+  const approved = await web('POST', '/api/links?action=approve&id=' + linkId, { cookie: boss });
+  const key = (await web('POST', '/api/api-keys', { cookie: boss, body: { name: 'Old CRM' } })).data, keyId = key.api_key.id;
+  const url = `http://localhost:${WEB}/api/connect?id=${linkId}`;
+  const viaLink = (l, data = {}, ev) => signed(url, 'lead.update', { lead_id: String(l._id), status: 'enrolled', ...data }, ev);
+  const viaKey = async (l) => { const r = await post('/api/inbound', { authorization: 'Bearer ' + key.key }, JSON.stringify({ lead_id: String(l._id), status: 'enrolled' })); return { status: r.status, data: await r.json() }; };
+  const decode = (raw) => raw.split(/\r\n--/).map((p) => { const i = p.indexOf('\r\n\r\n'), body = p.slice(i + 4); return /base64/i.test(p.slice(0, i)) && /text\/html/i.test(p.slice(0, i)) ? Buffer.from(body, 'base64').toString() : body.replace(/=\r\n/g, '').replace(/(?:=[0-9A-F]{2})+/g, (h) => Buffer.from(h.replace(/=/g, ''), 'hex').toString()); }).join('\n');
+  const welcome = (l) => until(() => { const m = letters.find((x) => new RegExp('^To: .*' + l.email, 'mi').test(x)); return m && decode(m); }, 'the welcome email to ' + l.email);
+  const teamMail = (l) => until(() => subjects.find((s) => s && s.startsWith('Enrolled: ' + l.name + ' ')), 'the team email about ' + l.name);
+  const access = async (l) => (await web('GET', '/api/leads', { cookie: staff })).data.find((y) => y.id === String(l._id)).lms;
+  const set = (what, opens_lms, cookie = boss) => web('PATCH', `/api/${what === 'link' ? 'links?id=' + linkId : 'api-keys?id=' + keyId}`, { cookie, body: { opens_lms } });
+  const setting = async (what) => (what === 'link' ? (await web('GET', '/api/links', { cookie: boss })).data.links.find((x) => x.id === linkId) : (await web('GET', '/api/api-keys', { cookie: boss })).data.keys.find((x) => x.id === keyId)).opens_lms;
+
+  await test('the setting: off by default, full admins only, yes or no only', async () => {
+    assert.equal(approved.data.link.status, 'active');
+    for (const w of ['link', 'key']) {
+      assert.equal(await setting(w), false); assert.equal((await set(w, true, staff)).status, 403); assert.equal((await set(w, true, '')).status, 401); assert.equal((await set(w, 'yes')).status, 400);
+      assert.equal(await setting(w), false); assert.equal((await set(w, true)).status, 200); assert.equal(await setting(w), true); assert.equal((await set(w, false)).status, 200); assert.equal(await setting(w), false);
+    }
+  });
+  const answers = {};
+  for (const [w, send] of [['link', viaLink], ['key', viaKey]]) {
+    await test(`${w}, setting off: the course opens at once, welcome email with the sign-in button`, async () => {
+      const l = await newLead(), r = await send(l); assert.equal(r.status, 200); answers[w] = r.data;
+      assert.equal((await settled(l.email))[0].status, 'done'); assert.equal(sentFor(l.email).length, 1); assert.equal((await access(l)).state, 'done');
+      assert.equal(colour(await welcome(l), 'Sign in to your course'), '#FFFFFF'); await teamMail(l);
+      assert.equal('lms_opened_by' in await L.findOne({ _id: l._id }), false);
+    });
+    await test(`${w}, setting on: nothing asked of the LMS; Enrolled, both events, team email, welcome without the button`, async () => {
+      await set(w, true);
+      const l = await newLead({ language: 'Malayalam' }), r = await send(l), before = seen.length, asked = linksFor.length; assert.equal(r.status, 200);
+      // The same answer as with the setting off, apart from which enquiry it is
+      const shape = (x) => { const { request_id, ...y } = structuredClone(x); delete y.lead.id; return y; }; assert.deepEqual(shape(r.data), shape(answers[w]));
+      const html = await welcome(l); await teamMail(l); await lib.deliverLms(); await sleep(150);
+      assert.deepEqual([(await rows(l.email)).length, sentFor(l.email).length, seen.length - before, linksFor.length - asked, students.has(l.email)], [0, 0, 0, 0, false]);
+      assert.equal((await L.findOne({ _id: l._id })).status, 'enrolled');
+      const ev = await E.find({ 'data.lead.id': String(l._id) }).toArray(); assert.deepEqual(ev.map((e) => e.type).sort(), ['lead.updated', 'student.enrolled']); assert.ok(!JSON.stringify(ev).includes('opened_by') && !JSON.stringify(ev).includes('opens_lms'));
+      assert.equal(colour(html, 'Sign in to your course'), null); assert.ok(html.includes('Already have a password? Sign in</a>')); assert.ok(html.includes('with a button to choose your password'));
+      assert.deepEqual(await access(l), { state: 'app', by: w === 'link' ? 'Sales CRM' : 'Old CRM' });
+      if (w === 'link') { const again = await viaLink(l); assert.equal(again.data.applied, false); assert.equal((await rows(l.email)).length, 0); }
+    });
+  }
+  await test('on for one app only changes that app: the admin still opens the course', async () => {
+    const l = await newLead(); assert.equal((await web('PATCH', '/api/leads?id=' + l._id, { cookie: staff, body: { status: 'enrolled' } })).status, 200);
+    assert.equal((await settled(l.email))[0].status, 'done'); assert.equal((await access(l)).state, 'done');
+  });
+  await test('a payment still opens the course, before or after the app marks them Enrolled', async () => {
+    const a1 = await newLead(); await viaLink(a1); assert.equal((await rows(a1.email)).length, 0); await buy(a1); assert.equal((await settled(a1.email))[0].status, 'done'); assert.equal(sentFor(a1.email)[0].enrollments[0].reason, 'PURCHASE');
+    const b1 = await newLead(); await buy(b1); await settled(b1.email); const r = await viaLink(b1); assert.equal(r.data.applied, false); assert.equal(sentFor(b1.email).length, 1);
+    assert.equal((await access(b1)).state, 'done');
+  });
+  await test('"Give access" and "Get login link" work for them as before', async () => {
+    const l = await newLead(); await viaLink(l); assert.equal((await access(l)).state, 'app');
+    const ask = () => web('POST', '/api/lms?action=link&lead=' + l._id, { cookie: staff }); assert.equal((await ask()).status, 409);
+    assert.equal((await web('POST', '/api/lms?action=give&lead=' + l._id, { cookie: staff })).data.lms.state, 'done'); assert.equal((await ask()).data.status, 'link'); assert.equal((await access(l)).state, 'done');
+  });
+  await test('set back and Enrolled again by the team: no longer shown as the app\'s', async () => {
+    const l = await newLead({ plan: 'Live batch' }); await viaLink(l); assert.equal((await access(l)).state, 'app');
+    await updateLead(l._id, { status: 'contacted' }, { label: 'team', via: 'admin' }); await enrol(l); assert.deepEqual(await access(l), { state: 'none' });
+  });
+  await test('no email address, or two to choose from: as before', async () => {
+    const none = await newLead({ email: '' }); assert.equal((await viaLink(none)).status, 200); await sleep(80); assert.equal(await A.countDocuments({ lead_id: none._id }), 0);
+    const two = await newLead({ email_check: ['other@example.com'] }); assert.equal((await viaLink(two)).status, 422); assert.equal((await L.findOne({ _id: two._id })).status, 'new');
   });
   await test('no server errors in the log', () => assert.deepEqual(log.split('\n').filter((l) => /TypeError|ReferenceError|MongoServerError|unhandled/.test(l)), []));
 } catch (e) { failed++; console.error(e); }

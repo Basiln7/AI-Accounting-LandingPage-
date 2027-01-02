@@ -7,6 +7,7 @@
 //
 //   paid online                         → GRANT for the person who paid            (payments.js)
 //   marked Enrolled by the team / a CRM → GRANT for the enquiry's email            (lead-update.js)
+//                                         not when that CRM opens the accounts itself (its card in Integrations)
 //   fully refunded                      → REVOKE, unless they still have another paid or hand-given access
 //
 // Each of these is one document in "lms_access", sent in the background and tried again for about two days, so

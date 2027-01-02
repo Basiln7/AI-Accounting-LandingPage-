@@ -157,8 +157,9 @@ export default handler({
     ]);
     const lmsOn = lmsConfig().enabled;
     send(res, 200, rows.map((l) => ({ ...toClient(l), payments: paid.get(String(l._id)) || [],
-      // null: nothing to say (no LMS, or not a student). state 'none': Enrolled, but the course was never opened from here
-      lms: access.get(String(l._id)) || (lmsOn && l.status === 'enrolled' ? { state: 'none' } : null)
+      // null: nothing to say (no LMS, or not a student). state 'none': Enrolled, but the course was never opened from here.
+      // state 'app': the app that marked them Enrolled opens the account (api/_lib/lead-update.js)
+      lms: access.get(String(l._id)) || (lmsOn && l.status === 'enrolled' ? l.lms_opened_by ? { state: 'app', by: l.lms_opened_by } : { state: 'none' } : null)
     })));
   },
 

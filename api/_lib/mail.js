@@ -351,8 +351,9 @@ export const SAMPLE_LEAD = {
 };
 
 /** Builds the student email for an event (null when that event sends none). */
-export function studentMailFor(kind, lead, site, s, { payment } = {}) {
-  const opts = { siteUrl: s.site_url, payment, replyTime: s.reply_time || DEFAULT_REPLY_TIME, lmsUrl: lmsConfig().enabled && lmsPlan(lead.plan) ? lmsConfig().site : '' };
+export function studentMailFor(kind, lead, site, s, { payment, lmsByApp } = {}) {
+  // lmsByApp: another app opens the account, whatever the plan; our own LMS connection only gives the sign-in address
+  const opts = { lmsByApp: !!lmsByApp, siteUrl: s.site_url, payment, replyTime: s.reply_time || DEFAULT_REPLY_TIME, lmsUrl: lmsConfig().enabled && (lmsByApp || lmsPlan(lead.plan)) ? lmsConfig().site : '' };
   if (kind === 'new_lead' || kind === 'repeat_lead') return { key: 'student_thanks', mail: thanksMail(lead, site, opts) };
   if (kind === 'enrolled') return { key: 'student_welcome', mail: welcomeMail(lead, site, opts) };
   return null;
@@ -404,7 +405,7 @@ async function emailStudent(kind, lead, s, ctx) {
 /**
  * Emails the team about an enquiry, and the student their thank-you or welcome email, after the
  * response is sent. Never throws: a mail problem
- * must not break the enquiry form. ctx: { paying } the visitor went on to the checkout; { payment } enrolled by paying. The result (or the error) is shown in Site settings → View mail logs.
+ * must not break the enquiry form. ctx: { paying } the visitor went on to the checkout; { payment } enrolled by paying; { lmsByApp } another app opens their LMS account. The result (or the error) is shown in Site settings → View mail logs.
  */
 export function notifyLead(kind, lead, ctx = {}) {
   const work = (async () => {

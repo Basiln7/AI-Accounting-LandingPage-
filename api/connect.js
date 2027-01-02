@@ -103,7 +103,7 @@ async function onLeadUpdate(d, link, eventId, event, started) {
     const input = cleanInbound(data);
     entry.request = { status: input.status || '', note: input.note ? input.note.slice(0, 200) : '', occurred_at: input.occurred_at || '', lookup: ['lead_id', 'phone', 'email'].filter((k) => input[k]) };
     const { lead: found, by } = await findLead(d.collection('leads'), input);
-    const actor = { label: 'App: ' + label, via: 'api', key_id: link._id, key_name: label, skipDestinationId: link.reply_destination_id || null };
+    const actor = { label: 'App: ' + label, via: 'api', key_id: link._id, key_name: label, skipDestinationId: link.reply_destination_id || null, opensLms: link.opens_lms === true };
     const { lead, changes, stale } = await updateLead(found._id, input.status ? { status: input.status } : {}, actor, {
       appendNote: input.note ? noteLine(label, input.note) : '',
       occurredAt: input.occurred_at ? new Date(input.occurred_at) : null

@@ -2,7 +2,7 @@
 // and the log of what that software sent.
 //   GET                     keys, the inbound log (latest 100), destinations (to link a key to)
 //   POST                    { name, destination_id? } → creates a key; the key itself is returned ONCE
-//   PATCH  ?id=…            { name?, enabled?, destination_id? }
+//   PATCH  ?id=…            { name?, enabled?, destination_id?, opens_lms? }   opens_lms: that software opens the LMS accounts itself
 //   DELETE ?id=…            the key stops working immediately
 import { handler, send, readJson, db, requireFullAdmin, toObjectId, query, HttpError, ObjectId } from './_lib/core.js';
 import { newApiKey, keyToClient, MAX_KEYS, SCOPES } from './_lib/api-keys.js';
@@ -74,6 +74,10 @@ export default handler({
       set.enabled = body.enabled;
     }
     if (body.destination_id !== undefined) set.destination_id = await cleanDestination(d, body.destination_id);
+    if (body.opens_lms !== undefined) {
+      if (typeof body.opens_lms !== 'boolean') throw new HttpError(400, 'Invalid value for "opens_lms".');
+      set.opens_lms = body.opens_lms;
+    }
     if (!Object.keys(set).length) throw new HttpError(400, 'Nothing to update.');
     const r = await d.collection('api_keys').updateOne({ _id }, { $set: { ...set, updated_at: new Date() } });
     if (!r.matchedCount) throw new HttpError(404, 'API key not found.');

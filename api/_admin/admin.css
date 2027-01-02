@@ -489,7 +489,8 @@ code { background: var(--paper); padding: 1px 6px; border-radius: 4px; }
 .pstat--lms-done { background: #c9f2d8; }
 .pstat--lms-waiting { background: #eee; }
 .pstat--lms-failed, .pstat--lms-none { background: var(--yellow); }
-.pstat--lms-closed { background: #dfe5ff; }
+.pstat--lms-closed, .pstat--lms-app { background: #dfe5ff; }
+.dest__lms { margin: 0; }
 .lms { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: 280px; }
 .lms .cell-sub { overflow-wrap: anywhere; }
 .lms-link, .lms-link__row { display: flex; flex-wrap: wrap; gap: 6px; }
